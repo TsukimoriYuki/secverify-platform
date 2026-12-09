@@ -16,6 +16,12 @@
   --code-bg: #0F172A;
 }
 
+@theme {
+  --color-sv-0: #09090B;
+  --color-sv-1: #0C0F14;
+  --color-sv-2: #12161D;
+}
+
 @theme inline {
   --color-background: var(--bg-surface);
   --color-foreground: var(--text-main);
@@ -68,4 +74,87 @@ body {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ---- 第1層（ホーム）専用: Border Beam / グリッド背景 / フロー ---- */
+.border-beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid transparent;
+  pointer-events: none;
+  mask-clip: padding-box, border-box;
+  mask-composite: intersect;
+  mask-image: linear-gradient(transparent, transparent), linear-gradient(#000, #000);
+  -webkit-mask-clip: padding-box, border-box;
+  -webkit-mask-composite: source-in;
+  -webkit-mask-image: linear-gradient(transparent, transparent), linear-gradient(#000, #000);
+}
+
+.border-beam::after {
+  content: "";
+  position: absolute;
+  aspect-ratio: 1;
+  width: 90px;
+  background: linear-gradient(to left, #34d399, transparent 70%);
+  offset-anchor: 90% 50%;
+  offset-path: rect(0 auto auto 0 round 12px);
+  animation: border-beam 9s linear infinite;
+}
+
+@keyframes border-beam {
+  to {
+    offset-distance: 100%;
+  }
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.04) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 100%);
+}
+
+.flow-beam {
+  stroke-dasharray: 6 14;
+  animation: flow-dash 1.4s linear infinite;
+}
+
+@keyframes flow-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.caret-blink {
+  animation: caret 1.1s steps(1) infinite;
+}
+
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .border-beam::after,
+  .flow-beam,
+  .caret-blink {
+    animation: none;
+  }
+}
+
+/* ダーク面のスクロールバー */
+.dark-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dark-scroll::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.14);
+}
+
+.dark-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(255 255 255 / 0.24);
 }

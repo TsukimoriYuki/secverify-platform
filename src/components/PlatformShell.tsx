@@ -2,13 +2,15 @@
 
 import React, { useMemo, useState, useSyncExternalStore } from "react";
 import { TopNav } from "@/components/TopNav";
-import { IntroBanner } from "@/components/IntroBanner";
+import { HomeView } from "@/components/home/HomeView";
+import { MyPageView } from "@/components/mypage/MyPageView";
 import { LearnView } from "@/components/LearnView";
 import { DailyPrAuditView } from "@/components/DailyPrAuditView";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
 import { RoadmapView } from "@/components/RoadmapView";
 import { FoundationView } from "@/components/foundations/FoundationView";
 import {
+  ActivityEvent,
   ChallengeAnswersState,
   CursorRuleSnippet,
   CwePortfolioEntry,
@@ -40,6 +42,8 @@ interface PersistedState {
   challengeAnswers: ChallengeAnswersState;
   extraCweEntries: CwePortfolioEntry[];
   extraCursorRules: CursorRuleSnippet[];
+  /** 実際に行った操作の記録（マイページの Streak / Audit Log の元データ） */
+  activityLog: ActivityEvent[];
 }
 
 const DEFAULT_STAGE_PROGRESS: Record<PlayableStageId, StageProgress> = {
@@ -64,6 +68,7 @@ const DEFAULT_PERSISTED_STATE: PersistedState = {
   },
   extraCweEntries: [],
   extraCursorRules: [],
+  activityLog: [],
 };
 
 let cachedRaw: string | null = null;
@@ -112,6 +117,7 @@ function getClientSnapshot(): PersistedState {
       extraCursorRules: Array.isArray(parsed.extraCursorRules)
         ? parsed.extraCursorRules
         : [],
+      activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : [],
     };
     return cachedSnapshot;
   } catch {
@@ -154,6 +160,17 @@ function updatePersistedState(updater: (prev: PersistedState) => PersistedState)
   emitChange();
 }
 
+const ACTIVITY_LIMIT = 600;
+
+function withEvent(
+  prev: PersistedState,
+  ev: Omit<ActivityEvent, "id" | "at">
+): ActivityEvent[] {
+  const at = new Date().toISOString();
+  const next: ActivityEvent = { ...ev, id: `${at}-${ev.kind}-${ev.refId}`, at };
+  return [next, ...prev.activityLog].slice(0, ACTIVITY_LIMIT);
+}
+
 function formatNowShort(): string {
   const d = new Date();
   const y = d.getFullYear();
@@ -182,12 +199,12 @@ export function PlatformShell() {
 
   const [tabOverride, setActiveTab] = useState<ViewTab | null>(null);
   const [stageOverride, setSelectedStageId] = useState<string | null>(null);
-  const [manualBannerOverride, setManualBannerOverride] = useState<boolean | null>(null);
 
+  const [auditJump, setAuditJump] = useState<{ id: string; n: number } | null>(null);
   const [openFoundation, setOpenFoundation] = useState<FoundationId | null>(null);
 
-  // 既定は学習マップ。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
-  const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "map";
+  // 既定はホーム。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
+  const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "home";
   const selectedStageId = stageOverride ?? deepLink.stageId ?? "0-1";
 
   const state = useSyncExternalStore(
@@ -203,11 +220,8 @@ export function PlatformShell() {
     challengeAnswers,
     extraCweEntries,
     extraCursorRules,
+    activityLog,
   } = state;
-
-  // 入口は学習マップ（次のステップが一目で分かる）なので、導入バナーは自動表示せず、
-  // 「このサイトについて」を押したときだけ開く
-  const showIntroBanner = manualBannerOverride ?? false;
 
   const learnCompletedCount = PLAYABLE_STAGE_IDS.filter(
     (id) => stageProgress[id]?.patched
@@ -264,21 +278,6 @@ export function PlatformShell() {
   // 初期データは空。表示されるのは、このブラウザで実際に完了した演習の記録のみ。
   const cweEntries = extraCweEntries;
   const cursorRules = extraCursorRules;
-
-  const handleDismissIntro = () => {
-    setManualBannerOverride(false);
-    updatePersistedState((prev) => ({ ...prev, introDismissed: true }));
-  };
-
-  const handleToggleIntro = () => {
-    setManualBannerOverride(!showIntroBanner);
-  };
-
-  const handleStartStageZero = () => {
-    setActiveTab("learn");
-    setSelectedStageId("0-1");
-    handleDismissIntro();
-  };
 
   const handleMarkStageExploited = (stageId: PlayableStageId) => {
     updatePersistedState((prev) => {
@@ -365,8 +364,16 @@ export function PlatformShell() {
       const cur = prev.stageProgress[stageId];
       if (cur?.patched) return prev;
       const attempts = (cur?.patchAttempts ?? 0) + 1;
+      const meta = CURRICULUM_STAGES.find((st) => st.id === stageId);
       return {
         ...prev,
+        activityLog: withEvent(prev, {
+          kind: "stage",
+          refId: stageId,
+          cweCode: STAGE_DIGEST_MAP[stageId].cweCode,
+          title: `Stage ${stageId}: ${meta?.title ?? STAGE_DIGEST_MAP[stageId].cweName}`,
+          result: correct ? "PASS" : "MISSED",
+        }),
         stageProgress: {
           ...prev.stageProgress,
           [stageId]: {
@@ -429,8 +436,17 @@ export function PlatformShell() {
         };
         if (!prev.extraCweEntries.some((e) => e.id === entry.id)) nextEntries = [entry, ...prev.extraCweEntries];
       }
+      const fdef = getFoundation(id);
       return {
         ...prev,
+        activityLog: withEvent(prev, {
+          kind: "foundation",
+          refId: id,
+          cweCode: "Phase 0",
+          title: `基礎 ${String(fdef.no).padStart(2, "0")}. ${fdef.title}`,
+          result: correct ? "PASS" : "MISSED",
+          review: cur?.answerRevealed ? true : undefined,
+        }),
         foundationProgress: { ...prev.foundationProgress, [id]: nextProgress },
         extraCweEntries: nextEntries,
       };
@@ -482,13 +498,27 @@ export function PlatformShell() {
   };
 
   const handleUpdatePrAudit = (auditId: string, nextPr: PrAuditState) => {
-    updatePersistedState((prev) => ({
-      ...prev,
-      prAudits: {
-        ...prev.prAudits,
-        [auditId]: nextPr,
-      },
-    }));
+    updatePersistedState((prev) => {
+      const justSubmitted = nextPr.submitted && !prev.prAudits[auditId]?.submitted;
+      const auditCase = justSubmitted ? PR_AUDIT_CASES.find((c) => c.id === auditId) : undefined;
+      return {
+        ...prev,
+        activityLog: auditCase
+          ? withEvent(prev, {
+              kind: "pr-audit",
+              refId: auditId,
+              cweCode: auditCase.cweCode,
+              title: auditCase.prTitle,
+              result: nextPr.passed ? "PASS" : "MISSED",
+              review: prev.prAudits[auditId]?.answerRevealed ? true : undefined,
+            })
+          : prev.activityLog,
+        prAudits: {
+          ...prev.prAudits,
+          [auditId]: nextPr,
+        },
+      };
+    });
   };
 
   const handleCompletePrAudit = (auditCase: PrAuditCase) => {
@@ -602,8 +632,18 @@ export function PlatformShell() {
         }
       }
 
+      const alreadySolved = prev.challengeAnswers[`${q}Solved` as "q1Solved"];
       return {
         ...prev,
+        activityLog: alreadySolved
+          ? prev.activityLog
+          : withEvent(prev, {
+              kind: "incident",
+              refId: q,
+              cweCode: "T1190",
+              title: `${INCIDENT_META.id} ${q.toUpperCase()}`,
+              result: "PASS",
+            }),
         challengeAnswers: nextAns,
         extraCweEntries: nextCweEntries,
       };
@@ -624,7 +664,6 @@ export function PlatformShell() {
     }
     cachedRaw = null;
     cachedSnapshot = DEFAULT_PERSISTED_STATE;
-    setManualBannerOverride(null);
     setActiveTab(null);
     setOpenFoundation(null);
     setSelectedStageId(null);
@@ -645,14 +684,35 @@ export function PlatformShell() {
         learnCompletedCount={learnCompletedCount}
         prAuditCompletedCount={prAuditCompletedCount}
         challengeSolvedCount={challengeSolvedCount}
-        showIntroBanner={showIntroBanner}
-        onToggleIntroBanner={handleToggleIntro}
+        prAuditTotal={PR_AUDIT_CASES.length}
       />
 
       <main className="pt-12">
-        {showIntroBanner && (
-          <IntroBanner onStartStageZero={handleStartStageZero} onDismiss={handleDismissIntro} />
+        {activeTab === "home" && (
+          <HomeView
+            onStartAudit={() => handleOpenModule({ kind: "pr-audit" })}
+            onOpenMyPage={() => {
+              setActiveTab("mypage");
+              goTop();
+            }}
+            onOpenMap={handleBackToMap}
+          />
         )}
+
+        <div className={activeTab === "mypage" ? "block" : "hidden"}>
+          <MyPageView
+            snapshot={{ prAudits, stageProgress, foundationProgress, challengeAnswers, extraCweEntries, activityLog }}
+            totalScore={totalScore}
+            maxScore={MAX_SCORE}
+            active={activeTab === "mypage"}
+            onOpenAudit={(id) => {
+              setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+              setActiveTab("pr-audit");
+              goTop();
+            }}
+            onOpenModule={handleOpenModule}
+          />
+        </div>
 
         <div className={activeTab === "map" ? "block" : "hidden"}>
           {openFoundation ? (
@@ -694,10 +754,10 @@ export function PlatformShell() {
         </div>
 
         <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
-          <BackToMap onClick={handleBackToMap} />
           <DailyPrAuditView
             key={`pr-${resetKey}`}
             initialAuditId={deepLink.auditId}
+            jumpRequest={auditJump}
             prAudits={prAudits}
             onUpdatePrAudit={handleUpdatePrAudit}
             onCompletePrAudit={handleCompletePrAudit}

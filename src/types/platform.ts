@@ -1,4 +1,4 @@
-export type ViewTab = "map" | "learn" | "pr-audit" | "portfolio";
+export type ViewTab = "home" | "mypage" | "map" | "learn" | "pr-audit" | "portfolio";
 
 /** Phase 0（基礎知識）のモジュールID */
 export type FoundationId = "f01" | "f02" | "f03" | "f04" | "f05";
@@ -186,6 +186,28 @@ export interface PrAuditCase {
   shareText: string;
   diffLines: PrDiffLine[];
   reasonOptions: PrAuditReasonOption[];
+  /** 解説に差し込む図（未設定なら攻撃→防御の簡易フロー図にフォールバック） */
+  diagramUrl?: string;
+  /** 解説動画（未設定なら表示しない） */
+  videoUrl?: string;
+}
+
+/** マイページの Audit Log / Streak / 正答率の元になる、実際に行った操作の記録 */
+export type ActivityKind = "pr-audit" | "stage" | "foundation" | "incident";
+
+export interface ActivityEvent {
+  id: string;
+  /** ISO 8601 */
+  at: string;
+  kind: ActivityKind;
+  /** pr-audit: 監査ID / stage: ステージID / foundation: f01〜 / incident: q1〜q3 */
+  refId: string;
+  /** 表示用（CWE-xxx、基礎は "Phase 0"） */
+  cweCode: string;
+  title: string;
+  result: "PASS" | "MISSED";
+  /** 解答閲覧後の提出（加点なし） */
+  review?: boolean;
 }
 
 export interface PrAuditState {
