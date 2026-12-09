@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   GitPullRequest,
   FileCode2,
@@ -8,15 +8,38 @@ import {
   XCircle,
   MessageSquareWarning,
   Share2,
-  Check,
-  Copy,
   RotateCcw,
   CalendarDays,
   ExternalLink,
+  Download,
 } from "lucide-react";
 import { PR_AUDIT_CASES } from "@/data/prAuditData";
-import { PrAuditCase, PrAuditState } from "@/types/platform";
+import { PrAuditCase, PrAuditReasonOption, PrAuditState } from "@/types/platform";
 import { buildOgImagePath, buildXIntentUrl } from "@/lib/share";
+import { CopyLabel, useCopyFeedback } from "@/components/learn/StageSharedPanels";
+import { buildClaudeMd, buildMdcRule, downloadTextFile, mdcPath } from "@/lib/ruleFiles";
+
+/** 問題IDから決まる固定の並び順（毎回同じ位置に正解が来ないように） */
+function seededOrder<T>(items: T[], seed: string): T[] {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    const j = h % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function ruleSourceFor(c: PrAuditCase) {
+  return {
+    slug: `${c.cweCode.toLowerCase()}-${c.cweShort.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`.replace(/-+$/, ""),
+    title: c.cursorRuleTitle,
+    cweCode: c.cweCode,
+    markdown: c.cursorRuleMarkdown,
+  };
+}
 
 interface DailyPrAuditViewProps {
   /** シェアリンク（/?audit=041）からの着地時に最初に開く監査ID */
@@ -41,8 +64,8 @@ export function DailyPrAuditView({
 }: DailyPrAuditViewProps) {
   const [selectedAuditOverride, setSelectedAuditId] = useState<string | null>(null);
   const selectedAuditId = selectedAuditOverride ?? initialAuditId ?? PR_AUDIT_CASES[0].id;
-  const [copiedShare, setCopiedShare] = useState<boolean>(false);
-  const [copiedRule, setCopiedRule] = useState<boolean>(false);
+  const { status: copyStatus, copy } = useCopyFeedback();
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const activeCase =
     PR_AUDIT_CASES.find((c) => c.id === selectedAuditId) ?? PR_AUDIT_CASES[0];
@@ -51,9 +74,18 @@ export function DailyPrAuditView({
   const selectedLineObj = state.selectedLine
     ? activeCase.diffLines.find((l) => l.lineNumber === state.selectedLine)
     : null;
-  const selectedReasonObj = state.selectedReasonId
+  const selectedReasonObj: PrAuditReasonOption | null | undefined = state.selectedReasonId
     ? activeCase.reasonOptions.find((r) => r.id === state.selectedReasonId)
     : null;
+  const orderedReasons = useMemo(
+    () => seededOrder(activeCase.reasonOptions, `pr-${activeCase.id}`),
+    [activeCase]
+  );
+  const acceptedLines = activeCase.acceptedLines ?? [activeCase.vulnerableLineNumber];
+  const lineCorrect = state.selectedLine !== null && acceptedLines.includes(state.selectedLine);
+  const reasonCorrect = Boolean(selectedReasonObj?.isCorrect);
+  const revealed = state.passed || Boolean(revealedIds[activeCase.id]);
+  const ruleSource = ruleSourceFor(activeCase);
 
   const passedTotalCount = PR_AUDIT_CASES.filter((c) => prAudits[c.id]?.passed).length;
 
@@ -81,9 +113,7 @@ export function DailyPrAuditView({
     e.preventDefault();
     if (!state.selectedLine || !state.selectedReasonId) return;
 
-    const isLineCorrect = state.selectedLine === activeCase.vulnerableLineNumber;
-    const isReasonCorrect = Boolean(selectedReasonObj?.isCorrect);
-    const passed = isLineCorrect && isReasonCorrect;
+    const passed = lineCorrect && reasonCorrect;
 
     onUpdatePrAudit(activeCase.id, {
       ...state,
@@ -100,20 +130,6 @@ export function DailyPrAuditView({
     onUpdatePrAudit(activeCase.id, { ...EMPTY_STATE });
   };
 
-  const handleCopy = async (text: string, type: "share" | "rule") => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      // Ignore clipboard failures in restricted environments
-    }
-    if (type === "share") {
-      setCopiedShare(true);
-      window.setTimeout(() => setCopiedShare(false), 2500);
-    } else {
-      setCopiedRule(true);
-      window.setTimeout(() => setCopiedRule(false), 2500);
-    }
-  };
 
   return (
     <div className="min-h-[calc(100vh-48px)] bg-[#FFFFFF]">
@@ -153,7 +169,7 @@ export function DailyPrAuditView({
             })}
           </div>
           <span className="font-mono text-[11px] text-[#64748B] whitespace-nowrap shrink-0 tabular-nums">
-            ARCHIVE: {passedTotalCount}/{PR_AUDIT_CASES.length} 完了
+            完了 {passedTotalCount}/{PR_AUDIT_CASES.length}
           </span>
         </div>
       </div>
@@ -240,16 +256,14 @@ export function DailyPrAuditView({
             <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
               <span>{activeCase.hunkHeader}</span>
               <span>
-                {state.selectedLine
-                  ? `SELECTED: LINE ${state.selectedLine}`
-                  : "CLICK ANY LINE TO FLAG"}
+                {state.selectedLine ? `選択中: ${state.selectedLine}行目` : "行をクリックして選択"}
               </span>
             </div>
 
             <div className="overflow-x-auto py-1.5 font-mono text-xs code-scroll">
               {activeCase.diffLines.map((line) => {
                 const isSelected = state.selectedLine === line.lineNumber;
-                const showCorrectHighlight = state.submitted && line.isVulnerable;
+                const showCorrectHighlight = revealed && acceptedLines.includes(line.lineNumber);
 
                 let rowBg =
                   line.type === "add"
@@ -311,7 +325,7 @@ export function DailyPrAuditView({
 
             {selectedLineObj ? (
               <span className="font-mono text-xs text-[#2563EB] font-medium">
-                選択中の行: Line {selectedLineObj.lineNumber}
+                選択中: {selectedLineObj.lineNumber}行目
               </span>
             ) : (
               <span className="text-xs text-[#64748B]">
@@ -321,7 +335,7 @@ export function DailyPrAuditView({
           </div>
 
           <div className="divide-y divide-slate-200 border-b border-slate-200">
-            {activeCase.reasonOptions.map((option) => {
+            {orderedReasons.map((option) => {
               const checked = state.selectedReasonId === option.id;
               return (
                 <label
@@ -358,8 +372,8 @@ export function DailyPrAuditView({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <span className="text-xs text-[#64748B]">
               {state.passed
-                ? `${activeCase.auditNumber} の差し戻しレビュー完了。${activeCase.cweCode} 規約がポートフォリオに保存されました。`
-                : "危険な1行と脆弱性の根拠を1つずつ選択して Request Changes を実行してください。"}
+                ? `${activeCase.auditNumber} の差し戻しレビュー完了。${activeCase.cweCode} のルールをマイカルテに保存しました。`
+                : "危険な行と、差し戻す理由を1つずつ選んで Request Changes を押してください。"}
             </span>
 
             <div className="flex items-center gap-2.5">
@@ -387,7 +401,7 @@ export function DailyPrAuditView({
                     : "bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed"
                 }`}
               >
-                {state.passed ? "✓ Request Changes 提出済" : "Request Changes"}
+                {state.passed ? "✓ 差し戻し済み" : "Request Changes"}
               </button>
             </div>
           </div>
@@ -422,14 +436,34 @@ export function DailyPrAuditView({
                     }`}
                   >
                     {state.passed
-                      ? `差し戻し成功 — Line ${activeCase.vulnerableLineNumber} (${activeCase.cweCode}) を正確に検出 (+${activeCase.points} pts)`
-                      : `指摘が一致しませんでした（選択: Line ${state.selectedLine} / 正解: Line ${activeCase.vulnerableLineNumber} · ${activeCase.cweCode}）`}
+                      ? `正解です — ${activeCase.cweCode} をマージ前にブロックしました（+${activeCase.points} pts）`
+                      : "まだ差し戻しの根拠が揃っていません"}
                   </div>
-                  <p className="text-[#475569]">
-                    {state.passed
-                      ? "マージ前に重大なセキュリティ欠陥をブロックしました。"
-                      : "下記の解説を確認するか、「選択し直す」から再チャレンジできます。"}
-                  </p>
+                  {!state.passed && (
+                    <ul className="space-y-1.5 text-[#475569]">
+                      <li>
+                        <strong className={lineCorrect ? "text-[#059669]" : "text-[#DC2626]"}>
+                          行：{lineCorrect ? "正しい" : "違います"}
+                        </strong>
+                        {!lineCorrect && " — 選んだ行はそのままでも安全か、問題の本体ではありません。"}
+                      </li>
+                      <li>
+                        <strong className={reasonCorrect ? "text-[#059669]" : "text-[#DC2626]"}>
+                          理由：{reasonCorrect ? "正しい" : "違います"}
+                        </strong>
+                        {!reasonCorrect && selectedReasonObj?.whyWrong && ` — ${selectedReasonObj.whyWrong}`}
+                      </li>
+                    </ul>
+                  )}
+                  {!state.passed && !revealed && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealedIds((m) => ({ ...m, [activeCase.id]: true }))}
+                      className="text-xs text-[#2563EB] hover:underline cursor-pointer"
+                    >
+                      正解と解説を見る
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -451,20 +485,10 @@ export function DailyPrAuditView({
 
                 <button
                   type="button"
-                  onClick={() => handleCopy(activeCase.shareText, "share")}
+                  onClick={() => copy("share", activeCase.shareText)}
                   className="h-8 px-3 rounded-md bg-[#FFFFFF] hover:bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {copiedShare ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-[#059669]" />
-                      <span className="text-[#059669]">コピー済</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5 text-[#475569]" />
-                      <span>シェア文コピー</span>
-                    </>
-                  )}
+                  <CopyLabel status={copyStatus.share} idle="シェア文をコピー" />
                 </button>
 
                 <a
@@ -480,8 +504,15 @@ export function DailyPrAuditView({
               )}
             </div>
 
-            {/* CWE Technical Explanation & Safe Code */}
+            {/* CWE Technical Explanation & Safe Code（正解後、または「正解と解説を見る」後のみ） */}
+            {revealed && (
             <div className="pt-5 border-t border-slate-200 space-y-4">
+              {!state.passed && (
+                <p className="text-xs text-[#475569]">
+                  正解は {acceptedLines.length > 1 ? `${acceptedLines.join("・")}行目のいずれか` : `${acceptedLines[0]}行目`}、理由は「
+                  {activeCase.reasonOptions.find((r) => r.isCorrect)?.label}」です。「選択し直す」から提出し直すとクリアになります。
+                </p>
+              )}
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 font-mono text-xs">
                   <span className="font-semibold text-[#DC2626]">
@@ -496,30 +527,41 @@ export function DailyPrAuditView({
 
               <div className="rounded-md bg-[#0F172A] text-slate-200 overflow-hidden">
                 <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
-                  <span>RECOMMENDED SAFE IMPLEMENTATION</span>
-                  <button
-                    type="button"
-                    onClick={() => handleCopy(activeCase.cursorRuleMarkdown, "rule")}
-                    className="text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedRule ? (
-                      <>
-                        <Check className="w-3 h-3 text-emerald-400" />
-                        <span className="text-emerald-400">.cursorrules コピー済</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3 h-3" />
-                        <span>{activeCase.cweCode} .cursorrules をコピー</span>
-                      </>
-                    )}
-                  </button>
+                  <span>安全な実装例</span>
                 </div>
                 <pre className="p-4 font-mono text-xs text-emerald-200 overflow-x-auto leading-relaxed code-scroll">
                   {activeCase.safeReplacementCode}
                 </pre>
               </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                <span className="text-[#64748B]">AI コーディング用ルール：</span>
+                <button
+                  type="button"
+                  onClick={() => copy("mdc", buildMdcRule(ruleSource))}
+                  className="inline-flex items-center gap-1 text-[#0F172A] hover:text-[#2563EB] cursor-pointer"
+                >
+                  <CopyLabel status={copyStatus.mdc} idle={`${mdcPath(ruleSource)} をコピー`} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => copy("claude", buildClaudeMd([ruleSource]))}
+                  className="inline-flex items-center gap-1 text-[#0F172A] hover:text-[#2563EB] cursor-pointer"
+                >
+                  <CopyLabel status={copyStatus.claude} idle="CLAUDE.md 用をコピー" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadTextFile(mdcPath(ruleSource).split("/").pop() ?? "rule.mdc", buildMdcRule(ruleSource))
+                  }
+                  className="inline-flex items-center gap-1 text-[#0F172A] hover:text-[#2563EB] cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#475569]" /> .mdc を保存
+                </button>
+              </div>
             </div>
+            )}
           </section>
         )}
       </div>

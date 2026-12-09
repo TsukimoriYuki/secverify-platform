@@ -96,6 +96,33 @@ export interface StageDigestCarte {
 export interface StageProgress {
   exploited: boolean;
   patched: boolean;
+  /** 修正パッチの提出回数（正解を含む） */
+  patchAttempts?: number;
+  /** 1回目の提出で正解したか */
+  firstTryCorrect?: boolean;
+  /** 開いたヒントの最大段階（0〜3） */
+  hintsUsed?: number;
+}
+
+export interface StageHint {
+  /** 例: 着眼点 / 調査手順 / 入力例 */
+  label: string;
+  body: string;
+}
+
+/** 挑戦中に見せる最小限の情報と、答え合わせ後に見せる実務対策 */
+export interface StageLabGuide {
+  /** 課題ブリーフ（3行以内） */
+  brief: string[];
+  hints: [StageHint, StageHint, StageHint];
+  /** 「再現できた」と判定される状態の説明（次のステップへの案内に使う） */
+  successCriteria: string;
+  /** 現在の実務での対策（優先度順） */
+  practiceSteps: string[];
+  /** .cursor/rules/<slug>.mdc のファイル名 */
+  ruleSlug: string;
+  /** .mdc の globs */
+  ruleGlobs: string;
 }
 
 export interface PrDiffLine {
@@ -112,10 +139,14 @@ export interface PrAuditReasonOption {
   label: string;
   description: string;
   isCorrect: boolean;
+  /** 誤答を選んだときに表示する「なぜ違うのか」 */
+  whyWrong?: string;
 }
 
 export interface PrAuditCase {
   id: string;
+  /** 正解として認める行（主たる脆弱行を含む） */
+  acceptedLines?: number[];
   auditNumber: string;
   dateLabel: string;
   prNumber: string;

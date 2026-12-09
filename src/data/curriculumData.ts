@@ -3,6 +3,7 @@ import {
   PatchOption,
   PlayableStageId,
   StageDigestCarte,
+  StageLabGuide,
 } from "@/types/platform";
 import { CWE639_DIGEST_CARD, PATCH_OPTIONS as IDOR_PATCH_OPTIONS } from "@/data/learnData";
 
@@ -213,14 +214,57 @@ export const CURRICULUM_STAGES: CurriculumStageMeta[] = [
   },
 ];
 
+/**
+ * 3択の並び順を問題ごとに固定で入れ替える（正解が毎回同じ位置にならないように）。
+ * 表示上の記号（A/B/C）は並べ替え後の位置で振り直し、タイトルの「Option X:」接頭辞は外す。
+ */
+function arrangeOptions(options: PatchOption[], order: PatchOption["id"][]): PatchOption[] {
+  const letters: PatchOption["id"][] = ["A", "B", "C"];
+  return order.map((id, i) => {
+    const o = options.find((x) => x.id === id);
+    if (!o) throw new Error(`patch option ${id} not found`);
+    return { ...o, id: letters[i], title: o.title.replace(/^Option [ABC]:\s*/, "") };
+  });
+}
+
 // ============================================================
 // STAGE 0-1: Price Tampering (CWE-472)
 // ============================================================
 export const STAGE_01_DATA = {
   planName: "AcmeCloud Pro プラン（月額）",
   officialPriceJpy: 9800,
-  defaultPayload: `{\n  "planId": "pro_monthly",\n  "planName": "AcmeCloud Pro (Monthly)",\n  "amount": 9800,\n  "currency": "JPY"\n}`,
-  tamperedSamplePayload: `{\n  "planId": "pro_monthly",\n  "planName": "AcmeCloud Pro (Monthly)",\n  "amount": 100,\n  "currency": "JPY"\n}`,
+  defaultPayload: `{\n  "planId": "pro_monthly",\n  "quantity": 1,\n  "amount": 9800,\n  "currency": "JPY"\n}`,
+  tamperedSamplePayload: `{\n  "planId": "pro_monthly",\n  "quantity": 1,\n  "amount": 100,\n  "currency": "JPY"\n}`,
+  guide: {
+    brief: [
+      "AcmeCloud Pro プラン（月額 ¥9,800）の決済APIに、価格を改ざんできる欠陥があります。",
+      "ブラウザからサーバーへ送られる注文データを調べ、正規価格より安い金額で決済を通してください。",
+    ],
+    hints: [
+      {
+        label: "着眼点",
+        body: "画面に表示された価格ではなく、ブラウザがサーバーへ送る「注文データ（JSON）」に注目しましょう。サーバーは受け取った値をそのまま信じていないでしょうか？",
+      },
+      {
+        label: "調査手順",
+        body: "リクエストの JSON から金額を表す項目を探し、数値を正規価格より小さくしてから「注文リクエストを送信」を押します。応答の請求額が変わるか確認しましょう。",
+      },
+      {
+        label: "入力例",
+        body: '"amount": 9800 を "amount": 100 に書き換えて送信します。',
+      },
+    ],
+    successCriteria: "正規価格より安い請求額で決済が通れば再現成功です。",
+    practiceSteps: [
+      "クライアントから受け取るのはプランや商品の識別子と数量だけにし、金額・割引・税額はサーバー側で算出する。Stripe Checkout なら Price ID と quantity だけを渡し、金額は Stripe 側の価格マスタに任せる。",
+      "リクエストは zod などのスキーマで検証する。planId は列挙型（z.enum）、quantity は上限付きの整数にし、スキーマに無いキー（amount など）は破棄する。",
+      "価格表は Map か Object.hasOwn で引き、__proto__ や constructor のような想定外のキーでオブジェクトの既定プロパティを拾わないようにする。",
+      "支払い完了は Webhook（checkout.session.completed など）で受け取り、サーバー側で金額と商品を再照合してから利用権限を付与する。",
+      "極端に安い決済や数量の急増を監視し、アラートを出す。",
+    ],
+    ruleSlug: "cwe-472-server-side-pricing",
+    ruleGlobs: "**/api/**/*.{ts,js}, **/checkout/**, **/billing/**",
+  } as StageLabGuide,
   beginnerGuide: {
     analogyTitle: "日常の例え: 「お店への注文書（HTTPリクエスト）」を途中で書き換える",
     analogyBody:
@@ -230,7 +274,7 @@ export const STAGE_01_DATA = {
     businessImpact:
       "ECサイトやSaaS課金で直接的な売上損失・不正利用が発生するほか、決済代行会社（Stripe等）との監査不適合やサービス停止につながります。",
   },
-  patchOptions: [
+  patchOptions: arrangeOptions([
     {
       id: "A",
       title: "Option A: フロントエンドの金額表示に disabled 属性を追加する",
@@ -244,7 +288,7 @@ export const STAGE_01_DATA = {
         { type: "context", lineNoOld: 24, lineNoNew: 24, content: "}" },
       ],
       reviewFeedback:
-        "不採用: HTMLの disabled / readOnly はブラウザ画面上の制約にすぎません。攻撃者は curl や開発者ツール、プロキシを使って直接 API に amount: 100 のJSONを送信できるため、金額改ざんは一切防げません。",
+        "不正解: disabled / readOnly はブラウザ画面上の制約にすぎません。攻撃者は curl・開発者ツール・プロキシから、画面を経由せず API に直接 amount: 100 の JSON を送れるため、金額改ざんは防げません。",
     },
     {
       id: "B",
@@ -253,19 +297,24 @@ export const STAGE_01_DATA = {
       filePath: "src/app/api/checkout/route.ts",
       isCorrect: true,
       diffLines: [
-        { type: "context", lineNoOld: 8, lineNoNew: 8, content: "export async function POST(req: NextRequest) {" },
+        { type: "add", lineNoNew: 6, content: "const CheckoutSchema = z.object({" },
+        { type: "add", lineNoNew: 7, content: "  planId: z.enum(['pro_monthly', 'team_monthly'])," },
+        { type: "add", lineNoNew: 8, content: "  quantity: z.number().int().min(1).max(50).default(1)," },
+        { type: "add", lineNoNew: 9, content: "}); // amount など定義外のキーは parse 時に取り除かれる" },
+        { type: "context", lineNoOld: 8, lineNoNew: 10, content: "export async function POST(req: NextRequest) {" },
         { type: "remove", lineNoOld: 9, content: "  const { planId, amount } = await req.json();" },
-        { type: "add", lineNoNew: 9, content: "  const { planId } = await req.json();" },
-        { type: "add", lineNoNew: 10, content: "  const plan = PLAN_CATALOG[planId];" },
-        { type: "add", lineNoNew: 11, content: "  if (!plan) return NextResponse.json({ error: 'INVALID_PLAN' }, { status: 400 });" },
-        { type: "add", lineNoNew: 12, content: "  const authoritativeAmount = plan.priceJpy; // Server-side source of truth" },
-        { type: "remove", lineNoOld: 10, content: "  const charge = await billing.charge({ planId, amount });" },
-        { type: "add", lineNoNew: 13, content: "  const charge = await billing.charge({ planId, amount: authoritativeAmount });" },
-        { type: "context", lineNoOld: 11, lineNoNew: 14, content: "  return NextResponse.json({ status: 'PAID', amount: charge.amount });" },
-        { type: "context", lineNoOld: 12, lineNoNew: 15, content: "}" },
+        { type: "add", lineNoNew: 11, content: "  const parsed = CheckoutSchema.safeParse(await req.json());" },
+        { type: "add", lineNoNew: 12, content: "  if (!parsed.success) return NextResponse.json({ error: 'INVALID_REQUEST' }, { status: 400 });" },
+        { type: "add", lineNoNew: 13, content: "  const { planId, quantity } = parsed.data;" },
+        { type: "add", lineNoNew: 14, content: "  const plan = PLAN_CATALOG.get(planId); // Map: __proto__ 等の想定外キーを引かない" },
+        { type: "add", lineNoNew: 15, content: "  if (!plan) return NextResponse.json({ error: 'INVALID_PLAN' }, { status: 400 });" },
+        { type: "add", lineNoNew: 16, content: "  const amount = plan.priceJpy * quantity; // 金額は常にサーバーで算出" },
+        { type: "context", lineNoOld: 10, lineNoNew: 17, content: "  const charge = await billing.charge({ planId, amount });" },
+        { type: "context", lineNoOld: 11, lineNoNew: 18, content: "  return NextResponse.json({ status: 'PAID', amount: charge.amount });" },
+        { type: "context", lineNoOld: 12, lineNoNew: 19, content: "}" },
       ],
       reviewFeedback:
-        "検証合格: クライアントから送られてくる金額パラメータを一切信用せず、サーバー側で管理する料金表（PLAN_CATALOG）から正規価格を算出しています。通信の途中でどれだけ amount を書き換えても決済金額は常に ¥9,800 で安全に処理されます。",
+        "正解: クライアントが送る amount を受け取らず（スキーマ外のキーとして破棄）、サーバー側の料金表から「単価 × 数量」で金額を算出しています。planId は列挙型、quantity は上限付き整数で検証し、料金表は Map で引くため __proto__ のような想定外のキーでも既定オブジェクトを拾いません。通信途中で amount をどう書き換えても、請求額は常に正規価格になります。",
     },
     {
       id: "C",
@@ -284,15 +333,15 @@ export const STAGE_01_DATA = {
         { type: "context", lineNoOld: 12, lineNoNew: 15, content: "}" },
       ],
       reviewFeedback:
-        "不採用: amount > 0 の検証だけでは、amount: 1 や amount: 100 といった極端な安値への改ざんがそのまま通過してしまいます。金額そのものをサーバー側のマスタデータから決定する必要があります。",
+        "不正解: amount > 0 の検証だけでは、amount: 1 や amount: 100 のような極端な安値への改ざんがそのまま通ります。「値の範囲チェック」ではなく、金額そのものをサーバー側のマスタから決める必要があります。",
     },
-  ] as PatchOption[],
+  ] as PatchOption[], ["C", "A", "B"]),
   digest: {
     stageId: "0-1",
     labId: "LAB-BAS-001",
     cweCode: "CWE-472",
     cweName: "External Control of Assumed-Immutable Web Parameter (価格改ざん)",
-    owaspRef: "OWASP API6:2023 — Unrestricted Access to Sensitive Business Flows",
+    owaspRef: "OWASP Top 10 A04:2021 — Insecure Design（金額をクライアントに決めさせる設計）",
     ogTitle: "Price Tampering",
     summary:
       "クライアント（ブラウザ）から送信された決済金額 amount をそのまま信用して課金処理を実行してしまう設計不備。HTTPリクエストは送信者が自由に書き換え可能。",
@@ -307,7 +356,9 @@ export const STAGE_01_DATA = {
     cursorRuleMarkdown: `## Security Rule: CWE-472 (Never Trust Client-Supplied Prices or Totals)
 - NEVER accept \`amount\`, \`price\`, \`discount\`, \`role\`, or \`isAdmin\` directly from \`req.body\` or \`req.query\` for billing or authorization decisions.
 - ALWAYS accept only opaque resource identifiers (e.g., \`planId\`, \`sku\`, \`quantity\`) from the client and look up authoritative prices from the server-side database or Stripe Price IDs.
-- Validate quantities as positive integers within business bounds on the server before invoking payment APIs.`,
+- Validate request bodies with a schema (e.g., zod): enums for identifiers, bounded integers for \`quantity\`, and strip unknown keys such as \`amount\`.
+- Look up catalog entries with \`Map\` or \`Object.hasOwn\`, never plain \`obj[userKey]\` (avoids \`__proto__\` / \`constructor\` lookups).
+- Grant entitlements only after a server-verified payment webhook, re-checking amount and product on the server.`,
   } as StageDigestCarte,
 };
 
@@ -316,14 +367,14 @@ export const STAGE_01_DATA = {
 // ============================================================
 export const STAGE_12_DATA = {
   leakedApiKey: "sk_live_acme_9941_exposed_key",
-  clientBundleCode: `// _next/static/chunks/app/admin/dashboard-84f1c2.js (Minified Client Bundle)
-// ブラウザがページ表示時に自動でダウンロードする公開JSファイル
+  clientBundleCode: `// _next/static/chunks/app/admin/dashboard-84f1c2.js（本番ビルドの公開JSを整形して表示）
+// ブラウザがページ表示時に自動でダウンロードするファイル
 "use strict";
 const API_BASE = "https://admin.acmecorp-ai.internal";
 // AIが生成したコードに NEXT_PUBLIC_ プレフィックスを付けたためビルド時に平文埋め込みされた
 const ADMIN_API_KEY = "sk_live_acme_9941_exposed_key";
 
-export async function fetchAllUsers() {
+async function fetchAllUsers() {
   return fetch(\`\${API_BASE}/api/admin/users\`, {
     headers: { "x-admin-api-key": ADMIN_API_KEY }
   }).then((r) => r.json());
@@ -335,6 +386,36 @@ export async function fetchAllUsers() {
     { id: "usr_004", name: "伊藤 結衣", email: "y.ito@global-retail.co.jp", role: "org_owner", plan: "Enterprise" },
     { id: "usr_005", name: "渡辺 翔太", email: "s.watanabe@dev-studio.io", role: "member", plan: "Pro" },
   ],
+  guide: {
+    brief: [
+      "社内管理画面のユーザー一覧APIは、ログインしていなくても「ある鍵」さえあれば呼び出せる作りになっています。",
+      "ブラウザに配信される公開JavaScriptを調べ、その鍵で全ユーザー一覧を取得してください。",
+    ],
+    hints: [
+      {
+        label: "着眼点",
+        body: "フロントエンドのコードは、サイトを開いた全員のブラウザにダウンロードされます。管理APIを呼ぶコードが、必要な情報ごとそのまま入っていないか確認しましょう。",
+      },
+      {
+        label: "調査手順",
+        body: "「公開JS」タブのコードを読み、API を呼ぶときに付けているヘッダ名とその値を探します。見つけた値を x-admin-api-key 欄に貼り付けて「API実行」を押します。",
+      },
+      {
+        label: "入力例",
+        body: "ADMIN_API_KEY に代入されている sk_live_ で始まる文字列が、ヘッダに載せている値です。",
+      },
+    ],
+    successCriteria: "未ログインのままユーザー一覧（200 OK）が返れば再現成功です。",
+    practiceSteps: [
+      "【最優先】露出した鍵は、コードを直すより先に発行元で即時失効し、新しい鍵にローテーションする。修正版をデプロイしても、配布済みのJS・CDN・検索エンジンのキャッシュから古い鍵は漏れ続ける。",
+      "失効までの期間のアクセスログを調べ、漏れた鍵が第三者に使われていないか確認する。使われていればインシデント対応に切り替える。",
+      "秘密情報は NEXT_PUBLIC_ や VITE_ などクライアント公開用の接頭辞を付けない環境変数に置き、Route Handler・Server Action・Server Component の中だけで参照する。サーバー専用モジュールには import 'server-only' を付けて誤用をビルド時に止める。",
+      "管理APIは静的な共有キーではなく、Auth.js（v5 の auth()）などで検証したセッションとロールで認可する。未ログインは 401、権限不足は 403。",
+      "CI に gitleaks や GitHub Secret Scanning（push protection）を入れ、ソースだけでなくビルド成果物（.next/static）にも鍵が含まれていないか検査する。",
+    ],
+    ruleSlug: "cwe-798-no-client-secrets",
+    ruleGlobs: "**/*.{ts,tsx,js,jsx}, .env*, next.config.*",
+  } as StageLabGuide,
   beginnerGuide: {
     analogyTitle: "日常の例え: 「金庫の暗証番号」を玄関のチラシに印刷して配っている状態",
     analogyBody:
@@ -344,7 +425,7 @@ export async function fetchAllUsers() {
     businessImpact:
       "露出した管理APIキーやサービスロールキー（例: Supabase service_role / Stripe Secret Key）を悪用されると、全顧客の個人情報抜き取りやDB破壊・不正課金が一瞬で発生します。",
   },
-  patchOptions: [
+  patchOptions: arrangeOptions([
     {
       id: "A",
       title: "Option A: NEXT_PUBLIC_ADMIN_API_KEY を Base64 エンコードして目立たなくする",
@@ -359,28 +440,33 @@ export async function fetchAllUsers() {
         { type: "context", lineNoOld: 7, lineNoNew: 7, content: "}" },
       ],
       reviewFeedback:
-        "不採用: Base64 は暗号化ではなく単なる文字変換です。攻撃者は1秒でデコードでき、さらにネットワークタブを見れば送信された生ヘッダがそのまま表示されるため保護になりません。",
+        "不正解: Base64 は暗号化ではなく単なる文字の変換です。1秒でデコードでき、そもそも開発者ツールのネットワークタブには送信したヘッダの値がそのまま表示されます。鍵がブラウザに届く限り、隠し方を工夫しても保護にはなりません。",
     },
     {
       id: "B",
-      title: "Option B: フロントから秘密鍵を完全削除し、API側でサーバーセッションと管理者ロールを検証",
-      summary: "秘密鍵をクライアントに渡さず、HttpOnlyセッションCookie経由でサーバー側認可を行う",
+      title: "Option B: 共有キー認証を廃止し、Auth.js のセッションと admin ロールで認可する",
+      summary: "鍵をブラウザに渡す設計をやめ、サーバーで検証したログインセッションとロールで判定する",
       filePath: "src/app/api/admin/users/route.ts",
       isCorrect: true,
       diffLines: [
-        { type: "context", lineNoOld: 3, lineNoNew: 3, content: "export async function GET() {" },
+        { type: "add", lineNoNew: 1, content: "import { auth } from '@/auth'; // Auth.js v5" },
+        { type: "context", lineNoOld: 1, lineNoNew: 2, content: "import { NextRequest, NextResponse } from 'next/server';" },
+        { type: "context", lineNoOld: 2, lineNoNew: 3, content: "" },
+        { type: "remove", lineNoOld: 3, content: "export async function GET(req: NextRequest) {" },
         { type: "remove", lineNoOld: 4, content: "  if (req.headers.get('x-admin-api-key') !== process.env.NEXT_PUBLIC_ADMIN_API_KEY) {" },
-        { type: "add", lineNoNew: 4, content: "  const session = await getServerSession();" },
-        { type: "add", lineNoNew: 5, content: "  if (!session || session.user.role !== 'super_admin') {" },
-        { type: "context", lineNoOld: 5, lineNoNew: 6, content: "    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });" },
-        { type: "context", lineNoOld: 6, lineNoNew: 7, content: "  }" },
-        { type: "add", lineNoNew: 8, content: "  // Server-only secret (no NEXT_PUBLIC_ prefix) stays exclusively on backend" },
-        { type: "context", lineNoOld: 7, lineNoNew: 9, content: "  const users = await db.users.findMany({ select: { id: true, email: true, role: true } });" },
-        { type: "context", lineNoOld: 8, lineNoNew: 10, content: "  return NextResponse.json({ users });" },
-        { type: "context", lineNoOld: 9, lineNoNew: 11, content: "}" },
+        { type: "remove", lineNoOld: 5, content: "    return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });" },
+        { type: "add", lineNoNew: 4, content: "export async function GET() {" },
+        { type: "add", lineNoNew: 5, content: "  const session = await auth();" },
+        { type: "add", lineNoNew: 6, content: "  if (!session?.user) return NextResponse.json({ error: 'UNAUTHORIZED' }, { status: 401 });" },
+        { type: "add", lineNoNew: 7, content: "  if (session.user.role !== 'admin') {" },
+        { type: "add", lineNoNew: 8, content: "    return NextResponse.json({ error: 'FORBIDDEN' }, { status: 403 });" },
+        { type: "context", lineNoOld: 6, lineNoNew: 9, content: "  }" },
+        { type: "context", lineNoOld: 7, lineNoNew: 10, content: "  const users = await db.users.findMany({ select: { id: true, email: true, role: true } });" },
+        { type: "context", lineNoOld: 8, lineNoNew: 11, content: "  return NextResponse.json({ users });" },
+        { type: "context", lineNoOld: 9, lineNoNew: 12, content: "}" },
       ],
       reviewFeedback:
-        "検証合格: ブラウザへ配信されるクライアントコードから秘密鍵を完全に排除し、APIルート側でサーバー検証済みセッション（role === 'super_admin'）を確認する正しい構成です。漏洩した古いキーは直ちに失効・ローテーションします。",
+        "正解: ブラウザに鍵を渡す「共有キー認証」そのものをやめ、サーバーで検証したログインセッション（Auth.js v5 の auth()）と admin ロールで認可しています。クライアント側の fetchAllUsers からヘッダ送信を削除し、NEXT_PUBLIC_ADMIN_API_KEY も廃止します。ただしコード修正だけでは不十分で、すでに配布された鍵は発行元で即時に失効・ローテーションすることが最優先です。",
     },
     {
       id: "C",
@@ -398,9 +484,9 @@ export async function fetchAllUsers() {
         { type: "context", lineNoOld: 6, lineNoNew: 9, content: "  }" },
       ],
       reviewFeedback:
-        "不採用: Referer ヘッダは curl -H 'Referer: https://admin.acmecorp-ai.internal' のように攻撃者が自由に偽装できるため、露出した秘密鍵の保護にはなりません。",
+        "不正解: Referer ヘッダは curl -H 'Referer: https://admin.acmecorp-ai.internal' のように送信側が自由に設定できます。鍵は公開JSに残ったままなので、攻撃者は Referer を付けて呼ぶだけで突破できます。",
     },
-  ] as PatchOption[],
+  ] as PatchOption[], ["B", "C", "A"]),
   digest: {
     stageId: "1-2",
     labId: "LAB-AI-002",
@@ -421,7 +507,8 @@ export async function fetchAllUsers() {
     cursorRuleMarkdown: `## Security Rule: CWE-798 / CWE-284 (No Secrets in Client Bundles)
 - NEVER expose secret keys, admin API keys, database URLs, or service-role tokens via \`NEXT_PUBLIC_*\`, \`VITE_*\`, or client component bundles.
 - Keep all privileged credentials strictly in server-only environment variables accessed exclusively inside Route Handlers, Server Actions, or Server Components.
-- Protect every \`/api/admin/*\` endpoint with server-verified user session and explicit role authorization (\`session.user.role === 'admin'\`), never a static shared key sent from the browser.`,
+- Protect every \`/api/admin/*\` endpoint with a server-verified session (Auth.js v5: \`const session = await auth()\`) and explicit role authorization (\`session.user.role === 'admin'\`), never a static shared key sent from the browser. Return 401 when unauthenticated and 403 when the role is insufficient.
+- Mark server-only modules with \`import 'server-only'\`. If a secret was ever shipped to the client, treat it as compromised: revoke and rotate it before deploying the code fix.`,
   } as StageDigestCarte,
 };
 
@@ -429,6 +516,36 @@ export async function fetchAllUsers() {
 // STAGE 2-1: IDOR (CWE-639) — Enriched with beginner analogy
 // ============================================================
 export const STAGE_21_DATA = {
+  guide: {
+    brief: [
+      "あなたは株式会社アーククラウド開発（TEN-4402）の請求書閲覧担当としてログインしています。",
+      "請求書APIを調べ、自社以外の会社の請求書が見えてしまうことを確認してください。",
+    ],
+    hints: [
+      {
+        label: "着眼点",
+        body: "URL の末尾にある数字（請求書ID）に注目しましょう。サーバーは「その請求書があなたの会社のものか」を確認しているでしょうか？",
+      },
+      {
+        label: "調査手順",
+        body: "アドレス欄の /api/invoices/1042 の数字を前後の番号に変えて Send を押します。返ってきた請求書の請求先（テナントID）が自社の TEN-4402 と違うか確認しましょう。",
+      },
+      {
+        label: "入力例",
+        body: "/api/invoices/1041 を開くと、別の会社（TEN-1088）の請求書が返ってきます。",
+      },
+    ],
+    successCriteria: "自社（TEN-4402）以外の請求書が 200 OK で表示されれば再現成功です。",
+    practiceSteps: [
+      "テナントやユーザーに属するデータは、検索条件に必ず所有者（検証済みのセッション／JWT から得た tenantId）を含める。ID だけで取得しない。",
+      "権限がない場合も存在しない場合も、同じ 404 を返す。403 と 404 を出し分けると「その ID は存在する」ことが外から分かり、ID の列挙に使われる。",
+      "テナントIDはヘッダやクエリなど利用者が送る値からは取らず、署名検証済みのトークンかサーバー側セッションからのみ取得する。",
+      "可能なら DB 側でも行レベルセキュリティ（PostgreSQL の RLS など）でテナント境界を強制し、アプリ側の実装漏れに備える。",
+      "連番ではなく推測しにくい ID（UUIDv7 など）を使うのは多層防御として有効だが、それだけでは対策にならない。拒否は監査ログに残し、短時間に大量の 404 を出すアクセスを検知する。",
+    ],
+    ruleSlug: "cwe-639-object-level-authorization",
+    ruleGlobs: "**/api/**/*.{ts,js}, **/routes/**/*.{ts,js}, **/*.repository.ts",
+  } as StageLabGuide,
   beginnerGuide: {
     analogyTitle: "日常の例え: 「本人確認（認証）」だけで「どの部屋の鍵か（認可）」を確認しないホテル",
     analogyBody:
@@ -436,7 +553,7 @@ export const STAGE_21_DATA = {
     businessImpact:
       "顧客の請求明細・法人番号・銀行口座情報・NDA割引条件が連番で全件抜き取られ、個人情報保護法に基づく漏洩報告義務・損害賠償・大口顧客の解約につながります。",
   },
-  patchOptions: IDOR_PATCH_OPTIONS,
+  patchOptions: arrangeOptions(IDOR_PATCH_OPTIONS, ["C", "B", "A"]),
   digest: {
     stageId: "2-1",
     labId: CWE639_DIGEST_CARD.labId,
@@ -460,6 +577,36 @@ export const STAGE_21_DATA = {
 // ============================================================
 export const STAGE_31_DATA = {
   samplePayload: `' OR 1=1 --`,
+  guide: {
+    brief: [
+      "社内管理ポータルのログイン処理に SQL インジェクションの脆弱性があります。",
+      "パスワードを知らないまま、管理者としてログインを突破してください。入力のたびに、サーバーが組み立てる SQL が下に表示されます。",
+    ],
+    hints: [
+      {
+        label: "着眼点",
+        body: "入力したメールアドレスは、SQL の中で '（シングルクォート）に囲まれた「文字データ」として埋め込まれます。入力に ' を含めるとどうなるか、SQL の表示を見ながら試してみましょう。",
+      },
+      {
+        label: "調査手順",
+        body: "' で文字データを終わらせたあと、① 常に真になる条件（OR …）を足すか、② 後ろのパスワード照合を SQL のコメント（--）で無効化すると、WHERE 条件の意味が変わります。色分けで「命令として実行される部分」を確認しながら組み立てましょう。",
+      },
+      {
+        label: "入力例",
+        body: "メールアドレス欄に ' OR 1=1 -- と入力して送信します（admin@acmecorp.jp'-- でも突破できます）。",
+      },
+    ],
+    successCriteria: "パスワードを知らないままログイン（200 OK）できれば再現成功です。",
+    practiceSteps: [
+      "SQL は必ずプレースホルダ（プリペアドステートメント）で実行する。Prisma ならクエリAPI（findUnique など）を使い、生SQLが必要な場合もタグ付きテンプレートの $queryRaw を使う。$queryRawUnsafe や文字列連結は使わない。",
+      "パスワードは SQL で照合せず、ユーザーを取得してからアプリ側で bcrypt や argon2id で検証する。",
+      "DB のエラーメッセージを利用者にそのまま返さない。構文エラーの文面は攻撃者にとってのヒントになる。",
+      "アプリ用 DB ユーザーの権限を必要最小限にし（DDL 不可・必要なテーブルのみ）、ログインにはレート制限と多要素認証を組み合わせる。",
+      "CI で Semgrep や CodeQL などの静的解析を動かし、文字列連結によるクエリ組み立てを検出する。",
+    ],
+    ruleSlug: "cwe-89-parameterized-queries",
+    ruleGlobs: "**/*.{ts,js}, **/*.sql, prisma/**",
+  } as StageLabGuide,
   beginnerGuide: {
     analogyTitle: "日常の例え: 「検索メモ」の途中に『または全部出して』と命令を紛れ込ませる",
     analogyBody:
@@ -467,7 +614,7 @@ export const STAGE_31_DATA = {
     businessImpact:
       "認証バイパスによる管理者アカウント乗っ取りにとどまらず、全顧客テーブルの抜き取り、データ改ざん・削除、さらにはOSコマンド実行まで発展しうる最も危険度の高い脆弱性の一つです。",
   },
-  patchOptions: [
+  patchOptions: arrangeOptions([
     {
       id: "A",
       title: "Option A: 入力文字列から '--' だけを単純に置換削除する",
@@ -483,7 +630,7 @@ export const STAGE_31_DATA = {
         { type: "context", lineNoOld: 9, lineNoNew: 10, content: "  const rows = await db.rawQuery(sql);" },
       ],
       reviewFeedback:
-        "不採用: ブラックリスト方式の文字列置換は容易に回避されます（例: `' OR 1=1 OR 'a'='a` は `--` を一切使わず、末尾のクォートを元のSQLの閉じクォートと噛み合わせることでパスワード条件ごと真にしてしまいます）。命令文とデータ値を構造的に分離するプレースホルダが必須です。",
+        "不正解: ブラックリスト方式の文字列置換は容易に回避されます（例: `' OR 1=1 OR 'a'='a` は `--` を一切使わず、末尾のクォートを元のSQLの閉じクォートと噛み合わせることでパスワード条件ごと真にしてしまいます）。命令文とデータ値を構造的に分離するプレースホルダが必須です。",
     },
     {
       id: "B",
@@ -506,7 +653,7 @@ export const STAGE_31_DATA = {
         { type: "add", lineNoNew: 15, content: "  }" },
       ],
       reviewFeedback:
-        "検証合格: プレースホルダ（$1）を使うことで、入力値 `' OR 1=1 --` はSQLの構文ではなく「ただの文字列値」として安全に処理されます。さらにパスワード照合を bcrypt.compare で行うことで認証設計としても実務基準を満たします。",
+        "正解: プレースホルダ（$1）を使うことで、入力値 `' OR 1=1 --` はSQLの構文ではなく「ただの文字列値」として安全に処理されます。さらにパスワード照合を bcrypt.compare で行うことで認証設計としても実務基準を満たします。",
     },
     {
       id: "C",
@@ -522,9 +669,9 @@ export const STAGE_31_DATA = {
         { type: "context", lineNoOld: 17, lineNoNew: 18, content: "/>" },
       ],
       reviewFeedback:
-        "不採用: ブラウザの入力チェックは攻撃者が直接APIへPOSTリクエストを送るだけで完全に素通りされます。SQLインジェクション対策は必ずサーバー側のクエリ実行層（プレースホルダ）で行います。",
+        "不正解: ブラウザの入力チェックは、攻撃者が API へ直接 POST するだけで素通りされます。SQLインジェクション対策は必ずサーバー側のクエリ実行層（プレースホルダ）で行います。",
     },
-  ] as PatchOption[],
+  ] as PatchOption[], ["A", "C", "B"]),
   digest: {
     stageId: "3-1",
     labId: "LAB-SQL-001",
@@ -535,7 +682,7 @@ export const STAGE_31_DATA = {
     summary:
       "ユーザー入力（email）を文字列連結でSQL命令文に組み込んだことで、`' OR 1=1 --` の入力によりWHERE条件が常に真になり、パスワード照合がコメントアウトで無効化される脆弱性。",
     impactScope:
-      "パスワードなしでの管理者ログイン突破、データベース内の全機密テーブル抽出・改ざん・削除（CVSS v3.1 相当: 9.8 Critical）。",
+      "パスワードなしでの管理者ログイン突破、データベース内の全機密テーブル抽出・改ざん・削除（CVSS v3.1: 9.8 Critical / AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H）。",
     remediationRule:
       "すべてのDBクエリでプレースホルダ（プリペアドステートメント / ORMのパラメータバインド）を使用し、SQL構文とユーザー入力値を構造的に分離する。",
     uniqueSeed: "seed_8821_s31",

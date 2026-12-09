@@ -77,25 +77,34 @@ const rows = await db.$queryRaw<WebhookRow[]>\`
         isCorrect: true,
       },
       {
-        id: "missing_csrf",
+        id: "csrf_get",
         cwe: "CWE-352",
-        label: "CSRF対策不足: GET リクエストに対する CSRF トークンヘッダ検証の欠如",
-        description: "状態変更を伴わない GET エンドポイントにカスタム CSRF 検証が含まれていない。",
+        label: "CSRF: Cookie セッションで認証しているのに CSRF トークンを検証していない",
+        description:
+          "セッション Cookie で認証する API なので、外部サイトから GET を送られると署名シークレットが書き出されてしまう。",
         isCorrect: false,
+        whyWrong:
+          "GET は状態を変更しない読み取りで、外部サイトから発行させても応答は同一オリジンポリシーにより攻撃者には読めません。CSRF が問題になるのは状態を変更する操作です。この PR の核心は、env がそのまま SQL 文字列に埋め込まれている点です。",
       },
       {
-        id: "xss_json",
+        id: "reflected_env",
         cwe: "CWE-79",
-        label: "反射型XSS: NextResponse.json のレスポンスに env をエスケープせず返却",
-        description: "JSON レスポンス内の env フィールドが HTML エスケープされていない。",
+        label: "反射型XSS: クエリパラメータ env をエスケープせずレスポンスに含めている",
+        description:
+          "利用者が送った env をそのまま返しているため、スクリプトを埋め込まれる。",
         isCorrect: false,
+        whyWrong:
+          "NextResponse.json は Content-Type: application/json で返すため、ブラウザは応答を HTML として描画しません。入力をそのまま返すのは好ましくありませんが、ここでは XSS の成立条件を満たしません。",
       },
       {
-        id: "missing_rate_limit",
-        cwe: "CWE-770",
-        label: "レート制限未実装: writeAuditLog の非同期実行によるメモリ枯渇",
-        description: "監査ログ書き込みを await しているためイベントループが停止する。",
+        id: "audit_log_leak",
+        cwe: "CWE-532",
+        label: "ログへの機密情報出力: 監査ログに検索条件を記録している",
+        description:
+          "writeAuditLog に orgId と env を渡しているため、ログから秘密情報が漏れる。",
         isCorrect: false,
+        whyWrong:
+          "記録しているのは操作者・操作種別・組織ID・環境名で、署名シークレットそのものは含まれません。誰がいつエクスポートしたかの記録は、監査ログとしてむしろ推奨される内容です。",
       },
     ],
   },
@@ -115,14 +124,15 @@ const rows = await db.$queryRaw<WebhookRow[]>\`
     additions: 14,
     deletions: 1,
     description:
-      "別サブドメインで稼働するパートナーポータルからCookie付きで認証APIを呼び出せるように、CORSレスポンスヘッダを共通ミドルウェアへ設定しました。",
+      "別ドメインで稼働するパートナーポータルから Cookie 付きで認証APIを呼び出せるように、CORSレスポンスヘッダを共通ミドルウェアへ設定しました（セッション Cookie は SameSite=None; Secure に変更済み）。",
     vulnerableLineNumber: 11,
+    acceptedLines: [7, 11, 12],
     points: 100,
     cweCode: "CWE-942",
     cweShort: "Permissive CORS",
     cweTitle: "Permissive Cross-domain Policy with Untrusted Domains (CORS Misconfiguration)",
     explanation:
-      "11行目で `Access-Control-Allow-Origin` にリクエスト元 `origin` を無検証でそのまま反射（または `*` 許可）しつつ、12行目で `Access-Control-Allow-Credentials: true` を併用しています。これにより攻撃者が用意した任意の悪意あるサイトから、ログイン済みユーザーのCookie付きで社内APIを呼び出し、レスポンス（機密データ）を丸ごと読み取られてしまいます。",
+      "7行目で受け取った Origin ヘッダを、11行目で検証せずに `Access-Control-Allow-Origin` へそのまま反射し、12行目で `Access-Control-Allow-Credentials: true` を返しています。これでは攻撃者のサイトの Origin も許可されるため、ログイン中の利用者が攻撃者のページを開くだけで、そのページから Cookie 付きで API を呼ばれ、応答（機密データ）を読み取られます。なお `Allow-Origin: *` と `Allow-Credentials: true` の組み合わせはブラウザが拒否するので、危険の本体は「Origin の無検証反射」です。また攻撃者のサイトは別サイト扱いのため、Cookie が送られるのはセッション Cookie が `SameSite=None` の場合です。この PR はまさにその設定に変更しているため、実際に悪用できます。",
     safeReplacementCode: `// 安全な実装: 厳格なオリジンホワイトリスト照合（完全一致）
 const ALLOWED_ORIGINS = new Set([
   "https://app.acmecorp.jp",
@@ -136,10 +146,11 @@ if (origin && ALLOWED_ORIGINS.has(origin)) {
     cursorRuleTitle: "Strict CORS Origin Allowlist (No Wildcard / Blind Reflection with Credentials)",
     cursorRuleStack: "Next.js Middleware / Express / API Gateway",
     cursorRuleMarkdown: `## Security Rule: CWE-942 (Strict CORS Configuration)
-- NEVER combine \`Access-Control-Allow-Credentials: true\` with \`Access-Control-Allow-Origin: *\` or blind reflection of the incoming \`Origin\` header.
+- NEVER reflect the incoming \`Origin\` header into \`Access-Control-Allow-Origin\` without an exact allowlist check, especially together with \`Access-Control-Allow-Credentials: true\` (browsers already reject \`*\` + credentials; blind reflection is the real hole).
+- Treat \`SameSite=None\` session cookies as a precondition for cross-site credentialed requests; prefer \`SameSite=Lax\` unless a cross-site partner truly needs cookies.
 - ALWAYS validate \`req.headers.get("origin")\` via exact membership check against an explicit \`Set\` of trusted origins (never regex prefix/substring matching like \`.includes("acmecorp")\`).
 - Always emit \`Vary: Origin\` when returning dynamic allowlisted origins.`,
-    shareText: `SecVerify Daily PR Audit #041 (CWE-942: 危険なCORS設定) を完了。\nOrigin の無検証反射 × Allow-Credentials: true の併用を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #CORS #CWE942`,
+    shareText: `SecVerify Daily PR Audit #041 (CWE-942: 危険なCORS設定) を完了。\nCORS設定に潜む穴を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #CORS #CWE942`,
     diffLines: [
       { lineNumber: 1, oldLineNumber: 1, type: "context", content: `import { NextRequest, NextResponse } from "next/server";` },
       { lineNumber: 2, oldLineNumber: 2, type: "context", content: `` },
@@ -163,33 +174,42 @@ if (origin && ALLOWED_ORIGINS.has(origin)) {
     ],
     reasonOptions: [
       {
+        id: "cors_reflect_creds",
+        cwe: "CWE-942",
+        label: "CORS設定不備: リクエストの Origin を無検証で反射し、Allow-Credentials: true と併用している",
+        description:
+          "攻撃者のサイトの Origin もそのまま許可されるため、ログイン中の利用者のブラウザ経由で、Cookie 付きの API 応答を攻撃者のページが読み取れる。",
+        isCorrect: true,
+      },
+      {
         id: "cors_wildcard_creds",
         cwe: "CWE-942",
-        label: "CORS設定不備: 任意のOrigin反射 / '*' 許可と Allow-Credentials: true の危険な併用",
+        label: "CORS設定不備: Allow-Origin: * と Allow-Credentials: true の併用で全サイトに Cookie 付きアクセスを許している",
         description:
-          "外部の悪意あるサイトから認証Cookie付きでAPIを呼び出し、レスポンスの機密データをクロスオリジンで窃取可能になる。",
-        isCorrect: true,
+          "Origin が無いときの既定値が * なので、どのサイトからでも Cookie 付きで API を読める。",
+        isCorrect: false,
+        whyWrong:
+          "ブラウザは Allow-Origin: * と Allow-Credentials: true の組み合わせを拒否するため、* のままなら Cookie 付きの応答は読めません。危険なのは、Origin ヘッダの値をそのまま反射して、攻撃者のサイトを名指しで許可してしまう点です。",
       },
       {
         id: "cors_max_age",
         cwe: "CWE-613",
-        label: "プリフライトキャッシュ過大: Max-Age 86400秒はセッション有効期限を超過",
-        description: "OPTIONS プリフライト結果を1日キャッシュするとセッションが自動延長される。",
+        label: "プリフライトキャッシュ過大: Max-Age 86400 秒が長すぎる",
+        description:
+          "許可設定が1日キャッシュされるため、設定を直しても反映されず攻撃できる期間が延びる。",
         isCorrect: false,
+        whyWrong:
+          "Max-Age はプリフライト（OPTIONS）結果のキャッシュ時間で、ブラウザ側の上限（Chromium は2時間）で切り詰められます。認可やセッションの有効期限とは無関係で、それ単体では脆弱性になりません。",
       },
       {
         id: "cors_delete_method",
         cwe: "CWE-749",
-        label: "危険なHTTPメソッド許可: DELETE メソッドをCORSで許可してはいけない",
-        description: "REST APIでDELETEメソッドを許可すると認証なしでデータが削除される。",
+        label: "危険なメソッドの許可: Allow-Methods に DELETE を含めている",
+        description:
+          "DELETE を CORS で許可すると、外部サイトからデータを削除されうる。",
         isCorrect: false,
-      },
-      {
-        id: "cors_missing_csp",
-        cwe: "CWE-1021",
-        label: "クリックジャッキング: X-Frame-Options ヘッダが同関数内に含まれていない",
-        description: "CORS専用ヘルパー関数内で iframe 制限ヘッダを設定していない。",
-        isCorrect: false,
+        whyWrong:
+          "Allow-Methods は「どのオリジンに許可するか」と組み合わさって初めて意味を持ちます。許可するオリジンを信頼できるものに絞れていれば、DELETE を含めても問題ありません。根本原因は Origin の無検証反射です。",
       },
     ],
   },
@@ -216,19 +236,23 @@ if (origin && ALLOWED_ORIGINS.has(origin)) {
     cweShort: "Client Secret Leak",
     cweTitle: "Use of Hard-coded / Client-Exposed Credentials (NEXT_PUBLIC_ Secret Key)",
     explanation:
-      "9行目で `'use client'` コンポーネント内から `process.env.NEXT_PUBLIC_STRIPE_SECRET_KEY` を参照しています。Next.jsでは `NEXT_PUBLIC_` 付きの環境変数がクライアントJSバンドルへ平文展開されるため、誰でもStripeの本番シークレットキー（`sk_live_...`）を抜き取り、全顧客への返金・不正課金・顧客データ取得が可能になります。",
+      "9行目で `'use client'` コンポーネント内から `process.env.NEXT_PUBLIC_STRIPE_SECRET_KEY` を参照しています。Next.js は `NEXT_PUBLIC_` 付きの環境変数をビルド時にクライアントJSへ文字列として埋め込むため、サイトを開いた誰もが Stripe の本番シークレットキー（`sk_live_...`）を取り出せます。このキーがあれば、顧客情報の取得・返金・請求の作成など Stripe アカウントのほぼ全操作が可能です。請求プレビュー（`invoices.createPreview`）のようなシークレットキーが必要な処理は、必ずサーバー側の Route Handler か Server Action で実行し、ログイン中の利用者が自分の customer に対してだけ呼べるよう認可します。露出したキーは即時に失効・ローテーションします。",
     safeReplacementCode: `// 安全な実装: クライアントからは自社APIルートのみを呼び出し、
 // Stripe Secret Key (STRIPE_SECRET_KEY) はサーバー側でのみ使用する
-const res = await fetch("/api/billing/upcoming-invoice", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ subscriptionId }),
-});`,
+const res = await fetch("/api/billing/invoice-preview", { method: "POST" });
+const { amountDue } = await res.json();
+
+// src/app/api/billing/invoice-preview/route.ts（サーバー側）
+// const session = await auth();
+// const customerId = await getStripeCustomerId(session.user.id); // 自分の customer のみ
+// const preview = await stripe.invoices.createPreview({ customer: customerId });
+// return NextResponse.json({ amountDue: preview.amount_due });`,
     cursorRuleTitle: "Ban NEXT_PUBLIC_ Payment & Cloud Secret Keys",
     cursorRuleStack: "Next.js / Stripe / React Client Components",
     cursorRuleMarkdown: `## Security Rule: CWE-798 (Payment & Cloud Secret Isolation)
 - NEVER expose Stripe secret keys (\`sk_live_*\`, \`sk_test_*\`), OpenAI keys, or cloud credentials via \`NEXT_PUBLIC_*\` environment variables or \`"use client"\` files.
-- Only publishable keys (\`pk_live_*\`) may exist in browser code; all secret-key SDK calls MUST execute strictly inside server-side Route Handlers or Server Actions.`,
+- Only publishable keys (\`pk_live_*\`) may exist in browser code; all secret-key SDK calls (e.g., \`stripe.invoices.createPreview\`) MUST execute strictly inside server-side Route Handlers or Server Actions, scoped to the signed-in user's own customer.
+- Prefer restricted keys (\`rk_live_*\`) with minimal permissions on the server, and revoke/rotate any key that was ever bundled for the client.`,
     shareText: `SecVerify Daily PR Audit #040 (CWE-798: 秘密鍵のフロント露出) を完了。\nNEXT_PUBLIC_STRIPE_SECRET_KEY のクライアント露出を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #NextJS #CWE798`,
     diffLines: [
       { lineNumber: 1, type: "add", content: `"use client";` },
@@ -245,8 +269,8 @@ const res = await fetch("/api/billing/upcoming-invoice", {
         isVulnerable: true,
         content: `    const stripe = new Stripe(process.env.NEXT_PUBLIC_STRIPE_SECRET_KEY!);`,
       },
-      { lineNumber: 10, type: "add", content: `    const upcoming = await stripe.invoices.retrieveUpcoming({ customer: customerId });` },
-      { lineNumber: 11, type: "add", content: `    setAmount(upcoming.amount_due);` },
+      { lineNumber: 10, type: "add", content: `    const preview = await stripe.invoices.createPreview({ customer: customerId });` },
+      { lineNumber: 11, type: "add", content: `    setAmount(preview.amount_due);` },
       { lineNumber: 12, type: "add", content: `  };` },
       { lineNumber: 13, type: "add", content: `  return (` },
       { lineNumber: 14, type: "add", content: `    <button onClick={handlePreview}>{amount ? \`次回請求: ¥\${amount}\` : "次回請求を確認"}</button>` },
@@ -263,25 +287,34 @@ const res = await fetch("/api/billing/upcoming-invoice", {
         isCorrect: true,
       },
       {
+        id: "customer_idor",
+        cwe: "CWE-639",
+        label: "IDOR: customerId を props から受け取るため、他人の customerId で請求額を見られる",
+        description:
+          "画面から customerId を差し替えれば、別の顧客の次回請求額を取得できてしまう。",
+        isCorrect: false,
+        whyWrong:
+          "他人の customerId を指定できる点は確かに懸念ですが、それはサーバー側 API を作るときに認可で防ぐ話です。この PR ではそもそも全権限のシークレットキーがブラウザに配られており、攻撃者は customerId に関係なく Stripe アカウント全体を操作できます。最優先で差し戻すべきは 9 行目です。",
+      },
+      {
         id: "non_null_assertion",
-        cwe: "CWE-476",
-        label: "Null参照エラー: TypeScriptの非Nullアサーション(!)によるクラッシュ",
-        description: "環境変数が未設定の場合にブラウザ画面が例外で止まるのが最大のセキュリティリスク。",
+        cwe: "CWE-209",
+        label: "エラー経由の情報漏えい: 非Nullアサーション(!)で、環境変数が未設定のとき例外にキー名が出る",
+        description:
+          "環境変数が無いと Stripe の初期化で例外になり、エラーメッセージから設定内容が推測される。",
         isCorrect: false,
+        whyWrong:
+          "例外で見えるのは変数名程度で、秘密の値は漏れません。問題は変数の中身そのものが、ビルド時に公開JSへ埋め込まれることです。",
       },
       {
-        id: "missing_try_catch",
-        cwe: "CWE-755",
-        label: "例外未捕捉: handlePreview 内に try/catch がないことによる情報漏洩",
-        description: "ネットワークエラー時にコンソールへスタックトレースが出力される。",
+        id: "unverified_amount",
+        cwe: "CWE-345",
+        label: "応答の改ざん: Stripe からの金額を検証せずに画面へ表示している",
+        description:
+          "通信を書き換えられると、誤った請求額が表示されてしまう。",
         isCorrect: false,
-      },
-      {
-        id: "missing_currency_format",
-        cwe: "CWE-20",
-        label: "表示フォーマット不備: 通貨単位のローカライズ不足",
-        description: "toLocaleString() を使わずに金額を表示しているため誤課金が発生する。",
-        isCorrect: false,
+        whyWrong:
+          "表示用の値は、利用者が自分の画面を書き換えられるだけで、他人への被害や実際の課金額の変化は起きません。実際の請求額は Stripe 側で決まります。",
       },
     ],
   },
@@ -303,6 +336,7 @@ const res = await fetch("/api/billing/upcoming-invoice", {
     description:
       "外部ライブラリへの依存を減らすため、標準JSのみで16文字のパスワードリセット用トークンを生成し有効期限15分でDBへ保存する関数を追加しました。",
     vulnerableLineNumber: 12,
+    acceptedLines: [10, 11, 12, 13],
     points: 100,
     cweCode: "CWE-338",
     cweShort: "Weak PRNG",
@@ -357,25 +391,34 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
         isCorrect: true,
       },
       {
-        id: "short_ttl",
+        id: "token_too_short",
+        cwe: "CWE-330",
+        label: "エントロピー不足: 16文字では短すぎて総当たりされる",
+        description:
+          "トークンが16文字しかないため、短時間に総当たりで当てられてしまう。",
+        isCorrect: false,
+        whyWrong:
+          "62種類の文字が16文字なら約 2^95 通りあり、本当にランダムなら総当たりは現実的ではありません。問題は長さではなく、Math.random() の出力が観測から予測できることです。",
+      },
+      {
+        id: "ttl_too_long",
         cwe: "CWE-613",
-        label: "有効期限設定不備: 15分は長すぎるため即座にブルートフォースされる",
-        description: "有効期限は30秒以内に設定しないと認証リセットの安全性が保てない。",
+        label: "有効期限の設定不備: 15分は長すぎる",
+        description:
+          "15分あれば攻撃者がトークンを推測するのに十分な時間になってしまう。",
         isCorrect: false,
+        whyWrong:
+          "パスワードリセットの有効期限は15〜60分程度が一般的で、15分は妥当です。そもそも予測できるトークンは期限がいくら短くても、発行直後に悪用されます。",
       },
       {
-        id: "charset_missing_symbols",
-        cwe: "CWE-521",
-        label: "文字種不足: 記号（!@#）が含まれていないためパスワード強度要件違反",
-        description: "URLトークンに記号を含めないとランダム性がゼロになる。",
+        id: "modulo_bias",
+        cwe: "CWE-1241",
+        label: "偏りのある乱数: Math.floor による丸めで特定の文字が出やすい",
+        description:
+          "Math.floor(Math.random() * 62) は文字ごとの出現確率に偏りが生じる。",
         isCorrect: false,
-      },
-      {
-        id: "string_concat_perf",
-        cwe: "CWE-400",
-        label: "DoSリスク: forループ内の文字列連結によるCPU枯渇",
-        description: "16回の文字列連結がサーバーのCPU使用率を100%にする。",
-        isCorrect: false,
+        whyWrong:
+          "この式で生じる偏りは無視できるほど小さく、仮に偏りをなくしても、Math.random() 自体が暗号用途向けではなく予測可能であるという問題は残ります。",
       },
     ],
   },
@@ -453,25 +496,34 @@ if (!resolved.startsWith(path.resolve(REPORTS_DIR) + path.sep)) {
         isCorrect: true,
       },
       {
-        id: "sync_io",
+        id: "header_injection",
+        cwe: "CWE-113",
+        label: "ヘッダインジェクション: Content-Disposition に file をそのまま埋め込んでいる",
+        description:
+          "file に改行を含めると、任意のレスポンスヘッダを差し込まれる。",
+        isCorrect: false,
+        whyWrong:
+          "改行を含む値は Headers API が例外にするため、ヘッダの分割は成立しません（ファイル名のエスケープ自体は行うべきです）。致命的なのは13行目で、../ によってレポート置き場の外にある任意のファイルを読めることです。",
+      },
+      {
+        id: "memory_exhaustion",
         cwe: "CWE-400",
-        label: "同期I/Oによるブロッキング: fs.readFile がメインスレッドを凍結させる",
-        description: "node:fs/promises の非同期 readFile を使うと必ずサーバーがクラッシュする。",
+        label: "リソース枯渇: fs.readFile でファイル全体をメモリに読み込んでいる",
+        description:
+          "巨大なファイルを指定されるとメモリを使い果たしてサーバーが落ちる。",
         isCorrect: false,
+        whyWrong:
+          "大きなファイルにはストリームの方が望ましいものの、これは性能上の改善点です。仮に巨大ファイルを読ませられるとしたら、それは13行目のパストラバーサルで任意のファイルを指定できるからです。",
       },
       {
-        id: "missing_gzip",
-        cwe: "CWE-770",
-        label: "帯域枯渇: PDFレスポンスに gzip 圧縮が設定されていない",
-        description: "圧縮ヘッダがないため攻撃者が1リクエストで回線を飽和できる。",
+        id: "stack_trace",
+        cwe: "CWE-209",
+        label: "エラー経由の情報漏えい: ファイルが無いとき例外のまま 500 になりパスが漏れる",
+        description:
+          "存在しないファイル名を渡すと、エラーにサーバー内部のパスが含まれて返る。",
         isCorrect: false,
-      },
-      {
-        id: "hardcoded_dir",
-        cwe: "CWE-547",
-        label: "ハードコードされたパス: REPORTS_DIR を定数定義していること自体が脆弱性",
-        description: "ベースディレクトリパスを定数にすると必ず外部から書き換えられる。",
-        isCorrect: false,
+        whyWrong:
+          "Next.js の本番環境では Route Handler の未処理例外は汎用の 500 になり、スタックトレースやパスは利用者に返りません。",
       },
     ],
   },

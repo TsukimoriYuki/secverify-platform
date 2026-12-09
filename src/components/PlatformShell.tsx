@@ -248,12 +248,6 @@ export function PlatformShell() {
     handleDismissIntro();
   };
 
-  const handleSelectStageFromBanner = (stageId: string) => {
-    setActiveTab("learn");
-    setSelectedStageId(stageId);
-    handleDismissIntro();
-  };
-
   const handleMarkStageExploited = (stageId: PlayableStageId) => {
     updatePersistedState((prev) => {
       if (prev.stageProgress[stageId]?.exploited) return prev;
@@ -308,6 +302,7 @@ export function PlatformShell() {
         stageProgress: {
           ...prev.stageProgress,
           [stageId]: {
+            ...prev.stageProgress[stageId],
             exploited: true,
             patched: true,
           },
@@ -318,6 +313,36 @@ export function PlatformShell() {
         extraCursorRules: prev.extraCursorRules.some((r) => r.id === newRule.id)
           ? prev.extraCursorRules
           : [newRule, ...prev.extraCursorRules],
+      };
+    });
+  };
+
+  const handleRecordStageHint = (stageId: PlayableStageId, level: number) => {
+    updatePersistedState((prev) => {
+      const cur = prev.stageProgress[stageId];
+      if ((cur?.hintsUsed ?? 0) >= level) return prev;
+      return {
+        ...prev,
+        stageProgress: { ...prev.stageProgress, [stageId]: { ...cur, hintsUsed: level } },
+      };
+    });
+  };
+
+  const handleRecordStageAttempt = (stageId: PlayableStageId, correct: boolean) => {
+    updatePersistedState((prev) => {
+      const cur = prev.stageProgress[stageId];
+      if (cur?.patched) return prev;
+      const attempts = (cur?.patchAttempts ?? 0) + 1;
+      return {
+        ...prev,
+        stageProgress: {
+          ...prev.stageProgress,
+          [stageId]: {
+            ...cur,
+            patchAttempts: attempts,
+            firstTryCorrect: correct ? attempts === 1 : cur?.firstTryCorrect,
+          },
+        },
       };
     });
   };
@@ -422,11 +447,11 @@ export function PlatformShell() {
           cweTitle: "Reverse Proxy Header Spoofing & Internal API Exposure",
           exerciseTitle: INCIDENT_META.title,
           domain: "ログ・フォレンジック / CSIRT",
-          summary: `攻撃元 185.220.101.47 による X-Forwarded-For 偽装と /internal/v2/export/customer-pii からの4.83MBデータ持ち出しを ${elapsedFormatted} で特定しCSIRT報告書を作成。`,
+          summary: `攻撃元 198.51.100.47 による X-Forwarded-For 偽装と内部エクスポートAPIからのデータ持ち出しを ${elapsedFormatted} で特定し、CSIRT報告書（推奨初動対応つき）を作成。`,
           impactScope:
-            "顧客PIIデータ（氏名・メール・電話番号・住所・法人番号）のCSV一括流出。",
+            "顧客の個人情報（氏名・メール・電話番号・住所）と取引先企業情報（法人番号を含む）の CSV 一括流出の疑い。",
           remediationPattern:
-            "エッジWAFでの攻撃元IP遮断、/internal/* 外部公開ルートおよび信頼ヘッダ設定の即時無効化。",
+            "推奨: 攻撃元IPのエッジ遮断、/internal/* の外部公開ルートと X-Forwarded-For 信頼設定の無効化、流出範囲の確定と通知要否の判断。",
           uniqueSeed: INCIDENT_META.seedId,
           points:
             CHALLENGE_ANSWERS.points.q1 +
@@ -448,7 +473,13 @@ export function PlatformShell() {
     });
   };
 
+  const [resetKey, setResetKey] = useState(0);
+
   const handleResetDemo = () => {
+    const ok = window.confirm(
+      "すべての進捗（スコア・ステージ・PR監査・インシデント調査・マイカルテ）をこのブラウザから消去して最初からやり直します。よろしいですか？"
+    );
+    if (!ok) return;
     try {
       window.localStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -457,7 +488,11 @@ export function PlatformShell() {
     cachedRaw = null;
     cachedSnapshot = DEFAULT_PERSISTED_STATE;
     setManualBannerOverride(null);
+    setActiveTab(null);
+    setSelectedStageId(null);
+    setResetKey((k) => k + 1);
     emitChange();
+    window.scrollTo({ top: 0 });
   };
 
   return (
@@ -476,27 +511,33 @@ export function PlatformShell() {
 
       <main className="pt-12">
         {showIntroBanner && (
-          <IntroBanner
-            stageProgress={stageProgress}
-            onStartStageZero={handleStartStageZero}
-            onSelectStage={handleSelectStageFromBanner}
-            onDismiss={handleDismissIntro}
-          />
+          <IntroBanner onStartStageZero={handleStartStageZero} onDismiss={handleDismissIntro} />
         )}
 
         <div className={activeTab === "learn" ? "block" : "hidden"}>
           <LearnView
+            key={`learn-${resetKey}`}
             selectedStageId={selectedStageId}
             onSelectStage={setSelectedStageId}
             stageProgress={stageProgress}
             onMarkStageExploited={handleMarkStageExploited}
             onCompleteStageRemediation={handleCompleteStageRemediation}
-            onOpenChallenge={() => setActiveTab("portfolio")}
+            onRecordStageHint={handleRecordStageHint}
+            onRecordStageAttempt={handleRecordStageAttempt}
+            onOpenPrAudit={() => {
+              setActiveTab("pr-audit");
+              window.scrollTo({ top: 0 });
+            }}
+            onOpenChallenge={() => {
+              setActiveTab("portfolio");
+              window.scrollTo({ top: 0 });
+            }}
           />
         </div>
 
         <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
           <DailyPrAuditView
+            key={`pr-${resetKey}`}
             initialAuditId={deepLink.auditId}
             prAudits={prAudits}
             onUpdatePrAudit={handleUpdatePrAudit}
@@ -506,6 +547,7 @@ export function PlatformShell() {
 
         <div className={activeTab === "portfolio" ? "block" : "hidden"}>
           <ChallengePortfolioView
+            key={`ch-${resetKey}`}
             isActive={activeTab === "portfolio"}
             totalScore={totalScore}
             maxScore={MAX_SCORE}
