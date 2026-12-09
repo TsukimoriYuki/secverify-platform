@@ -299,6 +299,7 @@ export function Stage31SqliLab(props: StageLabProps) {
       digest={STAGE_31_DATA.digest}
       onRecordHint={props.onRecordHint}
       onRecordAttempt={props.onRecordAttempt}
+      onOpenFoundation={props.onOpenFoundation}
       nextActions={[
         { label: "次は1行PR監査で実戦レビュー", onClick: props.onOpenPrAudit },
         { label: "インシデント調査へ", onClick: props.onOpenChallenge },

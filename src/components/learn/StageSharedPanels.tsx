@@ -16,6 +16,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import {
+  FoundationId,
   CurriculumStageMeta,
   DiffLine,
   PatchOption,
@@ -25,6 +26,7 @@ import {
   StageProgress,
 } from "@/types/platform";
 import { buildXIntentUrl } from "@/lib/share";
+import { getFoundation } from "@/data/foundationData";
 import { copyText, type CopyStatus } from "@/lib/clipboard";
 import { buildClaudeMd, buildMdcRule, downloadTextFile, mdcPath } from "@/lib/ruleFiles";
 
@@ -105,6 +107,14 @@ export interface StageExplanation {
   notes: { label: string; text: string }[];
 }
 
+/** 各演習の前提になる Phase 0 モジュール */
+const STAGE_REVIEW_FOUNDATION: Record<PlayableStageId, FoundationId> = {
+  "0-1": "f01",
+  "1-2": "f03",
+  "2-1": "f04",
+  "3-1": "f03",
+};
+
 export interface StageLabProps {
   progress: StageProgress;
   onMarkExploited: () => void;
@@ -114,6 +124,7 @@ export interface StageLabProps {
   onSelectStage: (id: PlayableStageId) => void;
   onOpenPrAudit: () => void;
   onOpenChallenge: () => void;
+  onOpenFoundation: (id: FoundationId) => void;
 }
 
 export interface StageNextAction {
@@ -142,6 +153,7 @@ interface StageLabFrameProps {
   digest: StageDigestCarte;
   onRecordHint: (level: number) => void;
   onRecordAttempt: (correct: boolean) => void;
+  onOpenFoundation: (id: FoundationId) => void;
   nextActions: StageNextAction[];
 }
 
@@ -218,6 +230,8 @@ function AttackPhase({
   app,
   exampleAction,
   onRecordHint,
+  onOpenFoundation,
+  stageId,
   onNext,
 }: StageLabFrameProps & { onNext: () => void }) {
   return (
@@ -239,6 +253,10 @@ function AttackPhase({
             initialRevealed={progress.hintsUsed ?? 0}
             onRecordHint={onRecordHint}
             exampleAction={exampleAction}
+            reviewLink={{
+              label: `前提知識：${String(getFoundation(STAGE_REVIEW_FOUNDATION[stageId]).no).padStart(2, "0")}. ${getFoundation(STAGE_REVIEW_FOUNDATION[stageId]).title}を復習する`,
+              run: () => onOpenFoundation(STAGE_REVIEW_FOUNDATION[stageId]),
+            }}
           />
           <NextButton
             enabled={progress.exploited}
@@ -306,11 +324,13 @@ function HintPanelToggle({
   initialRevealed,
   onRecordHint,
   exampleAction,
+  reviewLink,
 }: {
   guide: StageLabGuide;
   initialRevealed: number;
   onRecordHint: (level: number) => void;
   exampleAction?: { label: string; run: () => void };
+  reviewLink: { label: string; run: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const [revealed, setRevealed] = useState(initialRevealed);
@@ -368,6 +388,15 @@ function HintPanelToggle({
               ヒント{revealed + 1}（{guide.hints[revealed].label}）を見る
             </button>
           )}
+          <div className="border-t border-slate-200 pt-3">
+            <button
+              type="button"
+              onClick={reviewLink.run}
+              className="font-medium text-[#2563EB] hover:underline cursor-pointer text-left"
+            >
+              {reviewLink.label}
+            </button>
+          </div>
         </div>
       )}
     </div>

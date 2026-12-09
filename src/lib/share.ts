@@ -74,7 +74,7 @@ export function parseDeepLink(search: string): DeepLink {
   if (audit && /^\d{3}$/.test(audit)) {
     return { tab: "pr-audit", stageId: null, auditId: audit, hasTarget: true };
   }
-  if (tab === "learn" || tab === "pr-audit" || tab === "portfolio") {
+  if (tab === "map" || tab === "learn" || tab === "pr-audit" || tab === "portfolio") {
     return { tab, stageId: null, auditId: null, hasTarget: true };
   }
   return { tab: null, stageId: null, auditId: null, hasTarget: false };

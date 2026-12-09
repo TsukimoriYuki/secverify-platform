@@ -237,6 +237,7 @@ export function Stage01Lab(props: StageLabProps) {
       digest={STAGE_01_DATA.digest}
       onRecordHint={props.onRecordHint}
       onRecordAttempt={props.onRecordAttempt}
+      onOpenFoundation={props.onOpenFoundation}
       nextActions={[{ label: "次は Stage 1-2：公開コードの秘密鍵", onClick: () => props.onSelectStage("1-2") }]}
     />
   );

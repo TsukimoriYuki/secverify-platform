@@ -209,6 +209,7 @@ export function Stage12Lab(props: StageLabProps) {
       digest={STAGE_12_DATA.digest}
       onRecordHint={props.onRecordHint}
       onRecordAttempt={props.onRecordAttempt}
+      onOpenFoundation={props.onOpenFoundation}
       nextActions={[
         { label: "次は Stage 2-1：他社の請求書が見える穴", onClick: () => props.onSelectStage("2-1") },
       ]}

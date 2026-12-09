@@ -6,10 +6,14 @@ import { IntroBanner } from "@/components/IntroBanner";
 import { LearnView } from "@/components/LearnView";
 import { DailyPrAuditView } from "@/components/DailyPrAuditView";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
+import { RoadmapView } from "@/components/RoadmapView";
+import { FoundationView } from "@/components/foundations/FoundationView";
 import {
   ChallengeAnswersState,
   CursorRuleSnippet,
   CwePortfolioEntry,
+  FoundationId,
+  FoundationProgress,
   PlayableStageId,
   PrAuditCase,
   PrAuditState,
@@ -20,6 +24,9 @@ import { LEARNER_PROFILE } from "@/data/profileData";
 import { CURRICULUM_STAGES, STAGE_DIGEST_MAP } from "@/data/curriculumData";
 import { PR_AUDIT_CASES } from "@/data/prAuditData";
 import { CHALLENGE_ANSWERS, INCIDENT_META } from "@/data/challengeData";
+import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
+import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
+import { ArrowLeft } from "lucide-react";
 import { parseDeepLink } from "@/lib/share";
 
 const STORAGE_KEY = "secverify_platform_state_v3";
@@ -27,6 +34,7 @@ const PLAYABLE_STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
 
 interface PersistedState {
   introDismissed: boolean;
+  foundationProgress: Partial<Record<FoundationId, FoundationProgress>>;
   stageProgress: Record<PlayableStageId, StageProgress>;
   prAudits: Record<string, PrAuditState>;
   challengeAnswers: ChallengeAnswersState;
@@ -43,6 +51,7 @@ const DEFAULT_STAGE_PROGRESS: Record<PlayableStageId, StageProgress> = {
 
 const DEFAULT_PERSISTED_STATE: PersistedState = {
   introDismissed: false,
+  foundationProgress: {},
   stageProgress: DEFAULT_STAGE_PROGRESS,
   prAudits: {},
   challengeAnswers: {
@@ -89,6 +98,7 @@ function getClientSnapshot(): PersistedState {
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
     cachedSnapshot = {
       introDismissed: Boolean(parsed.introDismissed),
+      foundationProgress: parsed.foundationProgress ?? {},
       stageProgress: {
         ...DEFAULT_STAGE_PROGRESS,
         ...(parsed.stageProgress ?? {}),
@@ -128,7 +138,8 @@ const MAX_SCORE =
   PR_AUDIT_CASES.reduce((sum, c) => sum + c.points, 0) +
   CHALLENGE_ANSWERS.points.q1 +
   CHALLENGE_ANSWERS.points.q2 +
-  CHALLENGE_ANSWERS.points.q3;
+  CHALLENGE_ANSWERS.points.q3 +
+  FOUNDATION_DEFS.length * FOUNDATION_POINTS;
 
 function updatePersistedState(updater: (prev: PersistedState) => PersistedState) {
   const next = updater(getClientSnapshot());
@@ -173,7 +184,10 @@ export function PlatformShell() {
   const [stageOverride, setSelectedStageId] = useState<string | null>(null);
   const [manualBannerOverride, setManualBannerOverride] = useState<boolean | null>(null);
 
-  const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "learn";
+  const [openFoundation, setOpenFoundation] = useState<FoundationId | null>(null);
+
+  // 既定は学習マップ。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
+  const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "map";
   const selectedStageId = stageOverride ?? deepLink.stageId ?? "0-1";
 
   const state = useSyncExternalStore(
@@ -183,7 +197,7 @@ export function PlatformShell() {
   );
 
   const {
-    introDismissed,
+    foundationProgress,
     stageProgress,
     prAudits,
     challengeAnswers,
@@ -191,11 +205,9 @@ export function PlatformShell() {
     extraCursorRules,
   } = state;
 
-  // シェアリンクから特定ステージへ着地した場合は、導入バナーで本文を押し下げない
-  const showIntroBanner =
-    manualBannerOverride !== null
-      ? manualBannerOverride
-      : !introDismissed && !deepLink.hasTarget;
+  // 入口は学習マップ（次のステップが一目で分かる）なので、導入バナーは自動表示せず、
+  // 「このサイトについて」を押したときだけ開く
+  const showIntroBanner = manualBannerOverride ?? false;
 
   const learnCompletedCount = PLAYABLE_STAGE_IDS.filter(
     (id) => stageProgress[id]?.patched
@@ -209,6 +221,21 @@ export function PlatformShell() {
     Number(challengeAnswers.q1Solved) +
     Number(challengeAnswers.q2Solved) +
     Number(challengeAnswers.q3Solved);
+
+  const doneByNo = useMemo(() => {
+    const out: Record<number, boolean> = {};
+    for (const m of AVAILABLE_MODULES) {
+      const t = m.target;
+      if (!t) continue;
+      if (t.kind === "foundation") out[m.no] = Boolean(foundationProgress[t.id]?.passed);
+      else if (t.kind === "stage") out[m.no] = Boolean(stageProgress[t.id]?.patched);
+      else if (t.kind === "pr-audit") out[m.no] = prAuditCompletedCount === PR_AUDIT_CASES.length;
+      else out[m.no] = challengeSolvedCount === 3;
+    }
+    return out;
+  }, [foundationProgress, stageProgress, prAuditCompletedCount, challengeSolvedCount]);
+
+  const mapCompletedCount = AVAILABLE_MODULES.filter((m) => doneByNo[m.no]).length;
 
   const totalScore = useMemo(() => {
     let score = LEARNER_PROFILE.initialScore;
@@ -224,11 +251,15 @@ export function PlatformShell() {
         score += audit.points;
       }
     }
+    for (const def of FOUNDATION_DEFS) {
+      // 最初の答え合わせで自力正解したときだけ加点（解説を見たあとの正解は復習扱い）
+      if (foundationProgress[def.id]?.firstTryCorrect) score += FOUNDATION_POINTS;
+    }
     if (challengeAnswers.q1Solved) score += CHALLENGE_ANSWERS.points.q1;
     if (challengeAnswers.q2Solved) score += CHALLENGE_ANSWERS.points.q2;
     if (challengeAnswers.q3Solved) score += CHALLENGE_ANSWERS.points.q3;
     return score;
-  }, [stageProgress, prAudits, challengeAnswers]);
+  }, [foundationProgress, stageProgress, prAudits, challengeAnswers]);
 
   // 初期データは空。表示されるのは、このブラウザで実際に完了した演習の記録のみ。
   const cweEntries = extraCweEntries;
@@ -346,6 +377,108 @@ export function PlatformShell() {
         },
       };
     });
+  };
+
+  const handleRecordFoundationHint = (id: FoundationId, level: number) => {
+    updatePersistedState((prev) => {
+      const cur = prev.foundationProgress[id];
+      if ((cur?.hintsUsed ?? 0) >= level) return prev;
+      return {
+        ...prev,
+        foundationProgress: {
+          ...prev.foundationProgress,
+          [id]: { passed: false, ...cur, hintsUsed: level },
+        },
+      };
+    });
+  };
+
+  const handleSubmitFoundation = (id: FoundationId, correct: boolean) => {
+    updatePersistedState((prev) => {
+      const cur = prev.foundationProgress[id];
+      if (cur?.passed) return prev;
+      const attempts = (cur?.attempts ?? 0) + 1;
+      const first = attempts === 1;
+      const nextProgress: FoundationProgress = {
+        ...cur,
+        passed: correct,
+        attempts,
+        // 答え合わせで解説が開くため、以降の正解は復習扱い
+        answerRevealed: true,
+        firstTryCorrect: first ? correct : Boolean(cur?.firstTryCorrect),
+      };
+      let nextEntries = prev.extraCweEntries;
+      if (correct) {
+        const def = getFoundation(id);
+        const scored = Boolean(nextProgress.firstTryCorrect);
+        const entry: CwePortfolioEntry = {
+          id: `cwe-live-foundation-${id}`,
+          completedAt: formatNowShort(),
+          exerciseId: `FOUNDATION-${id.toUpperCase()}`,
+          cweCode: "Phase 0",
+          cweTitle: "基礎知識",
+          exerciseTitle: `基礎 ${String(def.no).padStart(2, "0")}. ${def.title}${scored ? "" : "（復習）"}`,
+          domain: "IT・Web・ネットワークの土台",
+          summary: def.concept[0],
+          impactScope: `直結するモジュール: ${def.leadsTo.join(" / ")}`,
+          remediationPattern: def.importance,
+          uniqueSeed: `foundation_${id}`,
+          points: scored ? FOUNDATION_POINTS : 0,
+          status: "VERIFIED",
+          isSessionNew: true,
+        };
+        if (!prev.extraCweEntries.some((e) => e.id === entry.id)) nextEntries = [entry, ...prev.extraCweEntries];
+      }
+      return {
+        ...prev,
+        foundationProgress: { ...prev.foundationProgress, [id]: nextProgress },
+        extraCweEntries: nextEntries,
+      };
+    });
+  };
+
+  const goTop = () => window.scrollTo({ top: 0 });
+
+  const handleOpenModule = (target: ModuleTarget) => {
+    if (target.kind === "foundation") {
+      setActiveTab("map");
+      setOpenFoundation(target.id);
+    } else if (target.kind === "stage") {
+      setSelectedStageId(target.id);
+      setActiveTab("learn");
+    } else if (target.kind === "pr-audit") {
+      setActiveTab("pr-audit");
+    } else {
+      setActiveTab("portfolio");
+    }
+    goTop();
+  };
+
+  const handleBackToMap = () => {
+    setOpenFoundation(null);
+    setActiveTab("map");
+    goTop();
+  };
+
+  const handleSelectTab = (tab: ViewTab) => {
+    if (tab === "map") setOpenFoundation(null);
+    setActiveTab(tab);
+  };
+
+  const foundationNext = (id: FoundationId): { label: string; run: () => void } => {
+    const idx = FOUNDATION_DEFS.findIndex((d) => d.id === id);
+    const nextDef = FOUNDATION_DEFS[idx + 1];
+    if (nextDef) {
+      return {
+        label: `次へ：${String(nextDef.no).padStart(2, "0")}. ${nextDef.title}`,
+        run: () => handleOpenModule({ kind: "foundation", id: nextDef.id }),
+      };
+    }
+    const m6 = AVAILABLE_MODULES.find((m) => m.no === 6);
+    return {
+      label: m6 ? `次へ：${moduleLabel(m6)}` : "学習マップへ",
+      run: () => (m6?.target ? handleOpenModule(m6.target) : handleBackToMap()),
+    };
   };
 
   const handleUpdatePrAudit = (auditId: string, nextPr: PrAuditState) => {
@@ -481,7 +614,7 @@ export function PlatformShell() {
 
   const handleResetDemo = () => {
     const ok = window.confirm(
-      "すべての進捗（スコア・ステージ・PR監査・インシデント調査・マイカルテ）をこのブラウザから消去して最初からやり直します。よろしいですか？"
+      "すべての進捗（スコア・基礎学習・ステージ・PR監査・インシデント調査・マイカルテ）をこのブラウザから消去して最初からやり直します。よろしいですか？"
     );
     if (!ok) return;
     try {
@@ -493,6 +626,7 @@ export function PlatformShell() {
     cachedSnapshot = DEFAULT_PERSISTED_STATE;
     setManualBannerOverride(null);
     setActiveTab(null);
+    setOpenFoundation(null);
     setSelectedStageId(null);
     setResetKey((k) => k + 1);
     emitChange();
@@ -503,7 +637,9 @@ export function PlatformShell() {
     <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A]">
       <TopNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
+        mapCompletedCount={mapCompletedCount}
+        mapTotal={AVAILABLE_MODULES.length}
         totalScore={totalScore}
         maxScore={MAX_SCORE}
         learnCompletedCount={learnCompletedCount}
@@ -518,7 +654,24 @@ export function PlatformShell() {
           <IntroBanner onStartStageZero={handleStartStageZero} onDismiss={handleDismissIntro} />
         )}
 
+        <div className={activeTab === "map" ? "block" : "hidden"}>
+          {openFoundation ? (
+            <FoundationView
+              key={`f-${openFoundation}-${resetKey}`}
+              def={getFoundation(openFoundation)}
+              progress={foundationProgress[openFoundation]}
+              onBackToMap={handleBackToMap}
+              onRecordHint={(level) => handleRecordFoundationHint(openFoundation, level)}
+              onSubmit={(correct) => handleSubmitFoundation(openFoundation, correct)}
+              next={foundationNext(openFoundation)}
+            />
+          ) : (
+            <RoadmapView key={`map-${resetKey}`} doneByNo={doneByNo} onOpenModule={handleOpenModule} />
+          )}
+        </div>
+
         <div className={activeTab === "learn" ? "block" : "hidden"}>
+          <BackToMap onClick={handleBackToMap} />
           <LearnView
             key={`learn-${resetKey}`}
             selectedStageId={selectedStageId}
@@ -536,10 +689,12 @@ export function PlatformShell() {
               setActiveTab("portfolio");
               window.scrollTo({ top: 0 });
             }}
+            onOpenFoundation={(id) => handleOpenModule({ kind: "foundation", id })}
           />
         </div>
 
         <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
+          <BackToMap onClick={handleBackToMap} />
           <DailyPrAuditView
             key={`pr-${resetKey}`}
             initialAuditId={deepLink.auditId}
@@ -550,6 +705,7 @@ export function PlatformShell() {
         </div>
 
         <div className={activeTab === "portfolio" ? "block" : "hidden"}>
+          <BackToMap onClick={handleBackToMap} />
           <ChallengePortfolioView
             key={`ch-${resetKey}`}
             isActive={activeTab === "portfolio"}
@@ -564,6 +720,21 @@ export function PlatformShell() {
           />
         </div>
       </main>
+    </div>
+  );
+}
+
+function BackToMap({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3">
+      <button
+        type="button"
+        onClick={onClick}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] cursor-pointer"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" />
+        学習マップに戻る
+      </button>
     </div>
   );
 }

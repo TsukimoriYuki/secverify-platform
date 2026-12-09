@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Circle, Lock, ListTree, X } from "lucide-react";
 import { CURRICULUM_STAGES } from "@/data/curriculumData";
-import { PlayableStageId, StageProgress } from "@/types/platform";
+import { FoundationId, PlayableStageId, StageProgress } from "@/types/platform";
 import { Stage01Lab } from "@/components/learn/Stage01Lab";
 import { Stage12Lab } from "@/components/learn/Stage12Lab";
 import { Stage21IdorLab } from "@/components/learn/Stage21IdorLab";
@@ -20,6 +20,7 @@ interface LearnViewProps {
   onRecordStageAttempt: (stageId: PlayableStageId, correct: boolean) => void;
   onOpenPrAudit: () => void;
   onOpenChallenge: () => void;
+  onOpenFoundation: (id: FoundationId) => void;
 }
 
 const PLAYABLE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
@@ -34,6 +35,7 @@ export function LearnView({
   onRecordStageAttempt,
   onOpenPrAudit,
   onOpenChallenge,
+  onOpenFoundation,
 }: LearnViewProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -65,6 +67,7 @@ export function LearnView({
     onSelectStage: (next) => selectAndClose(next),
     onOpenPrAudit,
     onOpenChallenge,
+    onOpenFoundation,
   });
 
   const groupedStages = [0, 1, 2, 3, 4].map((group) => {

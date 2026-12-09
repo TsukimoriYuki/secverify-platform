@@ -345,6 +345,7 @@ export function Stage21IdorLab(props: StageLabProps) {
       digest={STAGE_21_DATA.digest}
       onRecordHint={props.onRecordHint}
       onRecordAttempt={props.onRecordAttempt}
+      onOpenFoundation={props.onOpenFoundation}
       nextActions={[
         { label: "次は Stage 3-1：SQLインジェクション", onClick: () => props.onSelectStage("3-1") },
       ]}

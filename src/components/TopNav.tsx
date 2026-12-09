@@ -7,6 +7,7 @@ import {
   FolderCheck,
   Shield,
   Map,
+  Compass,
   UserRound,
 } from "lucide-react";
 import { ViewTab } from "@/types/platform";
@@ -17,6 +18,8 @@ interface TopNavProps {
   totalScore: number;
   maxScore: number;
   learnCompletedCount: number;
+  mapCompletedCount: number;
+  mapTotal: number;
   prAuditCompletedCount: number;
   challengeSolvedCount: number;
   showIntroBanner: boolean;
@@ -29,6 +32,8 @@ export function TopNav({
   totalScore,
   maxScore,
   learnCompletedCount,
+  mapCompletedCount,
+  mapTotal,
   prAuditCompletedCount,
   challengeSolvedCount,
   showIntroBanner,
@@ -43,6 +48,15 @@ export function TopNav({
     icon: React.ReactNode;
     allDone: boolean;
   }[] = [
+    {
+      id: "map",
+      label: "学習マップ",
+      shortLabel: "マップ",
+      subLabel: "ロードマップ",
+      counter: `${mapCompletedCount}/${mapTotal}`,
+      icon: <Compass className="w-3.5 h-3.5" strokeWidth={1.75} />,
+      allDone: mapCompletedCount === mapTotal,
+    },
     {
       id: "learn",
       label: "Learn Lab",
@@ -98,12 +112,12 @@ export function TopNav({
                     : "text-[#475569] hover:text-[#0F172A]"
                 }`}
               >
-                <span className={isActive ? "text-[#2563EB]" : "text-[#64748B]"}>
+                <span className={`hidden sm:inline ${isActive ? "text-[#2563EB]" : "text-[#64748B]"}`}>
                   {item.icon}
                 </span>
-                <span className="hidden md:inline">{item.label}</span>
-                <span className="md:hidden">{item.shortLabel}</span>
-                <span className="text-[11px] text-[#64748B] font-normal hidden xl:inline">
+                <span className="hidden lg:inline">{item.label}</span>
+                <span className="lg:hidden">{item.shortLabel}</span>
+                <span className="text-[11px] text-[#64748B] font-normal hidden 2xl:inline">
                   {item.subLabel}
                 </span>
                 <span

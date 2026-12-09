@@ -1,4 +1,18 @@
-export type ViewTab = "learn" | "pr-audit" | "portfolio";
+export type ViewTab = "map" | "learn" | "pr-audit" | "portfolio";
+
+/** Phase 0（基礎知識）のモジュールID */
+export type FoundationId = "f01" | "f02" | "f03" | "f04" | "f05";
+
+export interface FoundationProgress {
+  /** 理解度チェックに正解した */
+  passed: boolean;
+  /** 解答・解説を開いた（以後の正解は復習扱いで加点なし） */
+  answerRevealed?: boolean;
+  hintsUsed?: number;
+  attempts?: number;
+  /** 最初の提出で正解したか */
+  firstTryCorrect?: boolean;
+}
 
 export type PlayableStageId = "0-1" | "1-2" | "2-1" | "3-1";
 
