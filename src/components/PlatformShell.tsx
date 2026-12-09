@@ -219,7 +219,8 @@ export function PlatformShell() {
       }
     }
     for (const audit of PR_AUDIT_CASES) {
-      if (prAudits[audit.id]?.passed) {
+      // 初回の自力正解のみ加点（解答を見た後の正解は復習扱い）
+      if (prAudits[audit.id]?.passed && !prAudits[audit.id]?.answerRevealed) {
         score += audit.points;
       }
     }
@@ -359,19 +360,22 @@ export function PlatformShell() {
 
   const handleCompletePrAudit = (auditCase: PrAuditCase) => {
     updatePersistedState((prev) => {
+      const reviewOnly = Boolean(prev.prAudits[auditCase.id]?.answerRevealed);
       const newCwe: CwePortfolioEntry = {
         id: `cwe-live-pr-${auditCase.id}`,
         completedAt: formatNowShort(),
         exerciseId: `PR-AUDIT-${auditCase.id}`,
         cweCode: auditCase.cweCode,
         cweTitle: auditCase.cweTitle,
-        exerciseTitle: `1行PR監査 #${auditCase.id}: ${auditCase.prTitle}`,
+        exerciseTitle: `1行PR監査 #${auditCase.id}: ${auditCase.prTitle}${reviewOnly ? "（復習）" : ""}`,
         domain: "セキュアコードレビュー",
         summary: auditCase.explanation,
-        impactScope: `マージ前のコードレビューで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} Line ${auditCase.vulnerableLineNumber}）を特定し差し戻し。`,
+        impactScope: reviewOnly
+          ? `解答・解説を確認したうえで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} ${auditCase.vulnerableLineNumber}行目）を復習。`
+          : `マージ前のコードレビューで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} ${auditCase.vulnerableLineNumber}行目）を自力で特定し差し戻し。`,
         remediationPattern: `${auditCase.cweCode} に基づく安全な実装パターンを適用。`,
         uniqueSeed: `seed_8821_pr${auditCase.id}`,
-        points: auditCase.points,
+        points: reviewOnly ? 0 : auditCase.points,
         status: "VERIFIED",
         isSessionNew: true,
       };

@@ -179,6 +179,8 @@ export interface PrAuditState {
   selectedReasonId: string | null;
   submitted: boolean;
   passed: boolean;
+  /** 「正解と解説を見る」で答えを開いたか。開いた後の正解は復習扱い（加点なし） */
+  answerRevealed?: boolean;
 }
 
 export interface NginxLogEntry {

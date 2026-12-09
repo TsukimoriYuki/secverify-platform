@@ -65,7 +65,6 @@ export function DailyPrAuditView({
   const [selectedAuditOverride, setSelectedAuditId] = useState<string | null>(null);
   const selectedAuditId = selectedAuditOverride ?? initialAuditId ?? PR_AUDIT_CASES[0].id;
   const { status: copyStatus, copy } = useCopyFeedback();
-  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const activeCase =
     PR_AUDIT_CASES.find((c) => c.id === selectedAuditId) ?? PR_AUDIT_CASES[0];
@@ -84,7 +83,8 @@ export function DailyPrAuditView({
   const acceptedLines = activeCase.acceptedLines ?? [activeCase.vulnerableLineNumber];
   const lineCorrect = state.selectedLine !== null && acceptedLines.includes(state.selectedLine);
   const reasonCorrect = Boolean(selectedReasonObj?.isCorrect);
-  const revealed = state.passed || Boolean(revealedIds[activeCase.id]);
+  const revealed = state.passed || Boolean(state.answerRevealed);
+  const reviewOnly = state.passed && Boolean(state.answerRevealed);
   const ruleSource = ruleSourceFor(activeCase);
 
   const passedTotalCount = PR_AUDIT_CASES.filter((c) => prAudits[c.id]?.passed).length;
@@ -127,7 +127,8 @@ export function DailyPrAuditView({
   };
 
   const handleRetry = () => {
-    onUpdatePrAudit(activeCase.id, { ...EMPTY_STATE });
+    // 解答を見たかどうかは選び直しても保持する（復習扱いの判定に使う）
+    onUpdatePrAudit(activeCase.id, { ...EMPTY_STATE, answerRevealed: state.answerRevealed });
   };
 
 
@@ -157,8 +158,9 @@ export function DailyPrAuditView({
                   </span>
                   {isPassed && (
                     <CheckCircle2
-                      className="w-3.5 h-3.5 text-[#059669]"
+                      className={`w-3.5 h-3.5 ${prAudits[item.id]?.answerRevealed ? "text-[#94A3B8]" : "text-[#059669]"}`}
                       strokeWidth={2}
+                      aria-label={prAudits[item.id]?.answerRevealed ? "復習済み（加点なし）" : "自力で正解"}
                     />
                   )}
                   {isSelected && (
@@ -436,7 +438,9 @@ export function DailyPrAuditView({
                     }`}
                   >
                     {state.passed
-                      ? `正解です — ${activeCase.cweCode} をマージ前にブロックしました（+${activeCase.points} pts）`
+                      ? reviewOnly
+                        ? `復習完了 — ${activeCase.cweCode} の差し戻しを確認しました（解答閲覧後のため加点なし）`
+                        : `正解です — ${activeCase.cweCode} をマージ前にブロックしました（+${activeCase.points} pts）`
                       : "まだ差し戻しの根拠が揃っていません"}
                   </div>
                   {!state.passed && (
@@ -458,7 +462,7 @@ export function DailyPrAuditView({
                   {!state.passed && !revealed && (
                     <button
                       type="button"
-                      onClick={() => setRevealedIds((m) => ({ ...m, [activeCase.id]: true }))}
+                      onClick={() => onUpdatePrAudit(activeCase.id, { ...state, answerRevealed: true })}
                       className="text-xs text-[#2563EB] hover:underline cursor-pointer"
                     >
                       正解と解説を見る
@@ -467,7 +471,7 @@ export function DailyPrAuditView({
                 </div>
               </div>
 
-              {state.passed && (
+              {state.passed && !reviewOnly && (
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <a
                   href={buildXIntentUrl(activeCase.shareText, {
@@ -510,7 +514,7 @@ export function DailyPrAuditView({
               {!state.passed && (
                 <p className="text-xs text-[#475569]">
                   正解は {acceptedLines.length > 1 ? `${acceptedLines.join("・")}行目のいずれか` : `${acceptedLines[0]}行目`}、理由は「
-                  {activeCase.reasonOptions.find((r) => r.isCorrect)?.label}」です。「選択し直す」から提出し直すとクリアになります。
+                  {activeCase.reasonOptions.find((r) => r.isCorrect)?.label}」です。「選択し直す」から提出し直すと復習として記録されます（解答を見た後なので加点はありません）。
                 </p>
               )}
               <div className="space-y-1.5">
