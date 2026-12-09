@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #F8FAFC;
+  --bg-surface: #FFFFFF;
+  --bg-secondary: #F1F5F9;
+  --text-main: #0F172A;
+  --text-sub: #475569;
+  --text-muted: #64748B;
+  --border-subtle: #E2E8F0;
+  --accent-primary: #2563EB;
+  --status-danger: #DC2626;
+  --status-danger-bg: #FEF2F2;
+  --status-safe: #059669;
+  --status-safe-bg: #ECFDF5;
+  --code-bg: #0F172A;
+}
+
+@theme inline {
+  --color-background: var(--bg-surface);
+  --color-foreground: var(--text-main);
+  --font-sans: var(--font-inter), var(--font-noto-sans-jp), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: #E2E8F0;
+}
+
+html,
+body {
+  background-color: #FFFFFF;
+  color: #0F172A;
+}
+
+/* Subtle light scrollbars for main workspace */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Dark scrollbars inside dark code/log panels */
+.code-scroll::-webkit-scrollbar-track {
+  background: #0F172A;
+}
+
+.code-scroll::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+
+.code-scroll::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

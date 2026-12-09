@@ -1,0 +1,523 @@
+"use client";
+
+import React, { useMemo, useState, useSyncExternalStore } from "react";
+import { TopNav } from "@/components/TopNav";
+import { IntroBanner } from "@/components/IntroBanner";
+import { LearnView } from "@/components/LearnView";
+import { DailyPrAuditView } from "@/components/DailyPrAuditView";
+import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
+import {
+  ChallengeAnswersState,
+  CursorRuleSnippet,
+  CwePortfolioEntry,
+  PlayableStageId,
+  PrAuditCase,
+  PrAuditState,
+  StageProgress,
+  ViewTab,
+} from "@/types/platform";
+import { LEARNER_PROFILE } from "@/data/profileData";
+import { CURRICULUM_STAGES, STAGE_DIGEST_MAP } from "@/data/curriculumData";
+import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { CHALLENGE_ANSWERS, INCIDENT_META } from "@/data/challengeData";
+import { parseDeepLink } from "@/lib/share";
+
+const STORAGE_KEY = "secverify_platform_state_v3";
+const PLAYABLE_STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
+
+interface PersistedState {
+  introDismissed: boolean;
+  stageProgress: Record<PlayableStageId, StageProgress>;
+  prAudits: Record<string, PrAuditState>;
+  challengeAnswers: ChallengeAnswersState;
+  extraCweEntries: CwePortfolioEntry[];
+  extraCursorRules: CursorRuleSnippet[];
+}
+
+const DEFAULT_STAGE_PROGRESS: Record<PlayableStageId, StageProgress> = {
+  "0-1": { exploited: false, patched: false },
+  "1-2": { exploited: false, patched: false },
+  "2-1": { exploited: false, patched: false },
+  "3-1": { exploited: false, patched: false },
+};
+
+const DEFAULT_PERSISTED_STATE: PersistedState = {
+  introDismissed: false,
+  stageProgress: DEFAULT_STAGE_PROGRESS,
+  prAudits: {},
+  challengeAnswers: {
+    q1Solved: false,
+    q2Solved: false,
+    q3Solved: false,
+    q1Attempts: 0,
+    q2Attempts: 0,
+    q3Attempts: 0,
+  },
+  extraCweEntries: [],
+  extraCursorRules: [],
+};
+
+let cachedRaw: string | null = null;
+let cachedSnapshot: PersistedState = DEFAULT_PERSISTED_STATE;
+const listeners = new Set<() => void>();
+
+function emitChange() {
+  listeners.forEach((l) => l());
+}
+
+function subscribeStore(listener: () => void) {
+  listeners.add(listener);
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY || e.key === null) emitChange();
+  };
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
+function getClientSnapshot(): PersistedState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw === cachedRaw) return cachedSnapshot;
+    cachedRaw = raw;
+    if (!raw) {
+      cachedSnapshot = DEFAULT_PERSISTED_STATE;
+      return cachedSnapshot;
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    cachedSnapshot = {
+      introDismissed: Boolean(parsed.introDismissed),
+      stageProgress: {
+        ...DEFAULT_STAGE_PROGRESS,
+        ...(parsed.stageProgress ?? {}),
+      },
+      prAudits: parsed.prAudits ?? {},
+      challengeAnswers:
+        parsed.challengeAnswers ?? DEFAULT_PERSISTED_STATE.challengeAnswers,
+      extraCweEntries: Array.isArray(parsed.extraCweEntries)
+        ? parsed.extraCweEntries
+        : [],
+      extraCursorRules: Array.isArray(parsed.extraCursorRules)
+        ? parsed.extraCursorRules
+        : [],
+    };
+    return cachedSnapshot;
+  } catch {
+    return DEFAULT_PERSISTED_STATE;
+  }
+}
+
+function getServerSnapshot(): PersistedState {
+  return DEFAULT_PERSISTED_STATE;
+}
+
+// URL クエリ（?stage=2-1 / ?audit=041 / ?tab=portfolio）はシェア用ページからの
+// ディープリンクにのみ使う。サーバー描画時は空文字、ハイドレーション後に実値へ切り替わる。
+const subscribeLocationNoop = () => () => {};
+const getLocationSearch = () => window.location.search;
+const getServerLocationSearch = () => "";
+
+/** 獲得可能な最大スコア（公開中コンテンツの合計）。架空の上限値は使わない。 */
+const MAX_SCORE =
+  PLAYABLE_STAGE_IDS.reduce(
+    (sum, id) => sum + (CURRICULUM_STAGES.find((s) => s.id === id)?.points ?? 0),
+    0
+  ) +
+  PR_AUDIT_CASES.reduce((sum, c) => sum + c.points, 0) +
+  CHALLENGE_ANSWERS.points.q1 +
+  CHALLENGE_ANSWERS.points.q2 +
+  CHALLENGE_ANSWERS.points.q3;
+
+function updatePersistedState(updater: (prev: PersistedState) => PersistedState) {
+  const next = updater(getClientSnapshot());
+  try {
+    const serialized = JSON.stringify(next);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    cachedRaw = serialized;
+    cachedSnapshot = next;
+  } catch {
+    cachedSnapshot = next;
+  }
+  emitChange();
+}
+
+function formatNowShort(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${y}-${m}-${day} ${hh}:${mm}`;
+}
+
+function formatDateOnly(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function PlatformShell() {
+  const locationSearch = useSyncExternalStore(
+    subscribeLocationNoop,
+    getLocationSearch,
+    getServerLocationSearch
+  );
+  const deepLink = useMemo(() => parseDeepLink(locationSearch), [locationSearch]);
+
+  const [tabOverride, setActiveTab] = useState<ViewTab | null>(null);
+  const [stageOverride, setSelectedStageId] = useState<string | null>(null);
+  const [manualBannerOverride, setManualBannerOverride] = useState<boolean | null>(null);
+
+  const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "learn";
+  const selectedStageId = stageOverride ?? deepLink.stageId ?? "0-1";
+
+  const state = useSyncExternalStore(
+    subscribeStore,
+    getClientSnapshot,
+    getServerSnapshot
+  );
+
+  const {
+    introDismissed,
+    stageProgress,
+    prAudits,
+    challengeAnswers,
+    extraCweEntries,
+    extraCursorRules,
+  } = state;
+
+  // シェアリンクから特定ステージへ着地した場合は、導入バナーで本文を押し下げない
+  const showIntroBanner =
+    manualBannerOverride !== null
+      ? manualBannerOverride
+      : !introDismissed && !deepLink.hasTarget;
+
+  const learnCompletedCount = PLAYABLE_STAGE_IDS.filter(
+    (id) => stageProgress[id]?.patched
+  ).length;
+
+  const prAuditCompletedCount = PR_AUDIT_CASES.filter(
+    (c) => prAudits[c.id]?.passed
+  ).length;
+
+  const challengeSolvedCount =
+    Number(challengeAnswers.q1Solved) +
+    Number(challengeAnswers.q2Solved) +
+    Number(challengeAnswers.q3Solved);
+
+  const totalScore = useMemo(() => {
+    let score = LEARNER_PROFILE.initialScore;
+    for (const id of PLAYABLE_STAGE_IDS) {
+      if (stageProgress[id]?.patched) {
+        const meta = CURRICULUM_STAGES.find((s) => s.id === id);
+        score += meta?.points ?? 100;
+      }
+    }
+    for (const audit of PR_AUDIT_CASES) {
+      if (prAudits[audit.id]?.passed) {
+        score += audit.points;
+      }
+    }
+    if (challengeAnswers.q1Solved) score += CHALLENGE_ANSWERS.points.q1;
+    if (challengeAnswers.q2Solved) score += CHALLENGE_ANSWERS.points.q2;
+    if (challengeAnswers.q3Solved) score += CHALLENGE_ANSWERS.points.q3;
+    return score;
+  }, [stageProgress, prAudits, challengeAnswers]);
+
+  // 初期データは空。表示されるのは、このブラウザで実際に完了した演習の記録のみ。
+  const cweEntries = extraCweEntries;
+  const cursorRules = extraCursorRules;
+
+  const handleDismissIntro = () => {
+    setManualBannerOverride(false);
+    updatePersistedState((prev) => ({ ...prev, introDismissed: true }));
+  };
+
+  const handleToggleIntro = () => {
+    setManualBannerOverride(!showIntroBanner);
+  };
+
+  const handleStartStageZero = () => {
+    setActiveTab("learn");
+    setSelectedStageId("0-1");
+    handleDismissIntro();
+  };
+
+  const handleSelectStageFromBanner = (stageId: string) => {
+    setActiveTab("learn");
+    setSelectedStageId(stageId);
+    handleDismissIntro();
+  };
+
+  const handleMarkStageExploited = (stageId: PlayableStageId) => {
+    updatePersistedState((prev) => {
+      if (prev.stageProgress[stageId]?.exploited) return prev;
+      return {
+        ...prev,
+        stageProgress: {
+          ...prev.stageProgress,
+          [stageId]: {
+            ...prev.stageProgress[stageId],
+            exploited: true,
+          },
+        },
+      };
+    });
+  };
+
+  const handleCompleteStageRemediation = (stageId: PlayableStageId) => {
+    updatePersistedState((prev) => {
+      if (prev.stageProgress[stageId]?.patched) return prev;
+      const digest = STAGE_DIGEST_MAP[stageId];
+      const meta = CURRICULUM_STAGES.find((s) => s.id === stageId);
+
+      const newCwe: CwePortfolioEntry = {
+        id: `cwe-live-stage-${stageId}`,
+        completedAt: formatNowShort(),
+        exerciseId: digest.labId,
+        cweCode: digest.cweCode,
+        cweTitle: digest.cweName,
+        exerciseTitle: `Stage ${stageId}: ${meta?.title ?? digest.cweName}`,
+        domain: meta?.levelBadge ?? "セキュア実装",
+        summary: digest.summary,
+        impactScope: digest.impactScope,
+        remediationPattern: digest.remediationRule,
+        uniqueSeed: digest.uniqueSeed,
+        points: meta?.points ?? 120,
+        status: "VERIFIED",
+        isSessionNew: true,
+      };
+
+      const newRule: CursorRuleSnippet = {
+        id: `rule-stage-${stageId}`,
+        cweCode: digest.cweCode,
+        title: digest.cursorRuleTitle,
+        targetStack: digest.cursorRuleStack,
+        savedAt: formatDateOnly(),
+        ruleMarkdown: digest.cursorRuleMarkdown,
+        isSessionNew: true,
+      };
+
+      return {
+        ...prev,
+        stageProgress: {
+          ...prev.stageProgress,
+          [stageId]: {
+            exploited: true,
+            patched: true,
+          },
+        },
+        extraCweEntries: prev.extraCweEntries.some((e) => e.id === newCwe.id)
+          ? prev.extraCweEntries
+          : [newCwe, ...prev.extraCweEntries],
+        extraCursorRules: prev.extraCursorRules.some((r) => r.id === newRule.id)
+          ? prev.extraCursorRules
+          : [newRule, ...prev.extraCursorRules],
+      };
+    });
+  };
+
+  const handleUpdatePrAudit = (auditId: string, nextPr: PrAuditState) => {
+    updatePersistedState((prev) => ({
+      ...prev,
+      prAudits: {
+        ...prev.prAudits,
+        [auditId]: nextPr,
+      },
+    }));
+  };
+
+  const handleCompletePrAudit = (auditCase: PrAuditCase) => {
+    updatePersistedState((prev) => {
+      const newCwe: CwePortfolioEntry = {
+        id: `cwe-live-pr-${auditCase.id}`,
+        completedAt: formatNowShort(),
+        exerciseId: `PR-AUDIT-${auditCase.id}`,
+        cweCode: auditCase.cweCode,
+        cweTitle: auditCase.cweTitle,
+        exerciseTitle: `1行PR監査 #${auditCase.id}: ${auditCase.prTitle}`,
+        domain: "セキュアコードレビュー",
+        summary: auditCase.explanation,
+        impactScope: `マージ前のコードレビューで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} Line ${auditCase.vulnerableLineNumber}）を特定し差し戻し。`,
+        remediationPattern: `${auditCase.cweCode} に基づく安全な実装パターンを適用。`,
+        uniqueSeed: `seed_8821_pr${auditCase.id}`,
+        points: auditCase.points,
+        status: "VERIFIED",
+        isSessionNew: true,
+      };
+
+      const newRule: CursorRuleSnippet = {
+        id: `rule-pr-${auditCase.id}`,
+        cweCode: auditCase.cweCode,
+        title: auditCase.cursorRuleTitle,
+        targetStack: auditCase.cursorRuleStack,
+        savedAt: formatDateOnly(),
+        ruleMarkdown: auditCase.cursorRuleMarkdown,
+        isSessionNew: true,
+      };
+
+      return {
+        ...prev,
+        extraCweEntries: prev.extraCweEntries.some((e) => e.id === newCwe.id)
+          ? prev.extraCweEntries
+          : [newCwe, ...prev.extraCweEntries],
+        extraCursorRules: prev.extraCursorRules.some((r) => r.id === newRule.id)
+          ? prev.extraCursorRules
+          : [newRule, ...prev.extraCursorRules],
+      };
+    });
+  };
+
+  const handleAttemptChallenge = (q: "q1" | "q2" | "q3") => {
+    updatePersistedState((prev) => ({
+      ...prev,
+      challengeAnswers: {
+        ...prev.challengeAnswers,
+        q1Attempts:
+          q === "q1"
+            ? prev.challengeAnswers.q1Attempts + 1
+            : prev.challengeAnswers.q1Attempts,
+        q2Attempts:
+          q === "q2"
+            ? prev.challengeAnswers.q2Attempts + 1
+            : prev.challengeAnswers.q2Attempts,
+        q3Attempts:
+          q === "q3"
+            ? prev.challengeAnswers.q3Attempts + 1
+            : prev.challengeAnswers.q3Attempts,
+      },
+    }));
+  };
+
+  const handleSolveChallengeQuestion = (
+    q: "q1" | "q2" | "q3",
+    elapsedFormatted: string
+  ) => {
+    updatePersistedState((prev) => {
+      const nextAns: ChallengeAnswersState = {
+        ...prev.challengeAnswers,
+        q1Solved: q === "q1" ? true : prev.challengeAnswers.q1Solved,
+        q2Solved: q === "q2" ? true : prev.challengeAnswers.q2Solved,
+        q3Solved: q === "q3" ? true : prev.challengeAnswers.q3Solved,
+      };
+
+      const wasAll =
+        prev.challengeAnswers.q1Solved &&
+        prev.challengeAnswers.q2Solved &&
+        prev.challengeAnswers.q3Solved;
+      const isAll = nextAns.q1Solved && nextAns.q2Solved && nextAns.q3Solved;
+
+      let nextCweEntries = prev.extraCweEntries;
+      if (!wasAll && isAll) {
+        const newIncidentEntry: CwePortfolioEntry = {
+          id: "cwe-live-inc-089",
+          completedAt: formatNowShort(),
+          exerciseId: INCIDENT_META.id,
+          cweCode: `CWE-284 / ${INCIDENT_META.mitreAttack}`,
+          cweTitle: "Reverse Proxy Header Spoofing & Internal API Exposure",
+          exerciseTitle: INCIDENT_META.title,
+          domain: "ログ・フォレンジック / CSIRT",
+          summary: `攻撃元 185.220.101.47 による X-Forwarded-For 偽装と /internal/v2/export/customer-pii からの4.83MBデータ持ち出しを ${elapsedFormatted} で特定しCSIRT報告書を作成。`,
+          impactScope:
+            "顧客PIIデータ（氏名・メール・電話番号・住所・法人番号）のCSV一括流出。",
+          remediationPattern:
+            "エッジWAFでの攻撃元IP遮断、/internal/* 外部公開ルートおよび信頼ヘッダ設定の即時無効化。",
+          uniqueSeed: INCIDENT_META.seedId,
+          points:
+            CHALLENGE_ANSWERS.points.q1 +
+            CHALLENGE_ANSWERS.points.q2 +
+            CHALLENGE_ANSWERS.points.q3,
+          status: "VERIFIED",
+          isSessionNew: true,
+        };
+        if (!prev.extraCweEntries.some((e) => e.id === newIncidentEntry.id)) {
+          nextCweEntries = [newIncidentEntry, ...prev.extraCweEntries];
+        }
+      }
+
+      return {
+        ...prev,
+        challengeAnswers: nextAns,
+        extraCweEntries: nextCweEntries,
+      };
+    });
+  };
+
+  const handleResetDemo = () => {
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+    cachedRaw = null;
+    cachedSnapshot = DEFAULT_PERSISTED_STATE;
+    setManualBannerOverride(null);
+    emitChange();
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFFFFF] text-[#0F172A]">
+      <TopNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        totalScore={totalScore}
+        maxScore={MAX_SCORE}
+        learnCompletedCount={learnCompletedCount}
+        prAuditCompletedCount={prAuditCompletedCount}
+        challengeSolvedCount={challengeSolvedCount}
+        showIntroBanner={showIntroBanner}
+        onToggleIntroBanner={handleToggleIntro}
+      />
+
+      <main className="pt-12">
+        {showIntroBanner && (
+          <IntroBanner
+            stageProgress={stageProgress}
+            onStartStageZero={handleStartStageZero}
+            onSelectStage={handleSelectStageFromBanner}
+            onDismiss={handleDismissIntro}
+          />
+        )}
+
+        <div className={activeTab === "learn" ? "block" : "hidden"}>
+          <LearnView
+            selectedStageId={selectedStageId}
+            onSelectStage={setSelectedStageId}
+            stageProgress={stageProgress}
+            onMarkStageExploited={handleMarkStageExploited}
+            onCompleteStageRemediation={handleCompleteStageRemediation}
+            onOpenChallenge={() => setActiveTab("portfolio")}
+          />
+        </div>
+
+        <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
+          <DailyPrAuditView
+            initialAuditId={deepLink.auditId}
+            prAudits={prAudits}
+            onUpdatePrAudit={handleUpdatePrAudit}
+            onCompletePrAudit={handleCompletePrAudit}
+          />
+        </div>
+
+        <div className={activeTab === "portfolio" ? "block" : "hidden"}>
+          <ChallengePortfolioView
+            isActive={activeTab === "portfolio"}
+            totalScore={totalScore}
+            maxScore={MAX_SCORE}
+            answersState={challengeAnswers}
+            cweEntries={cweEntries}
+            cursorRules={cursorRules}
+            onSolveQuestion={handleSolveChallengeQuestion}
+            onAttemptQuestion={handleAttemptChallenge}
+            onResetDemo={handleResetDemo}
+          />
+        </div>
+      </main>
+    </div>
+  );
+}

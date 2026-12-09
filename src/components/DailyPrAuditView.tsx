@@ -1,0 +1,528 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  GitPullRequest,
+  FileCode2,
+  CheckCircle2,
+  XCircle,
+  MessageSquareWarning,
+  Share2,
+  Check,
+  Copy,
+  RotateCcw,
+  CalendarDays,
+  ExternalLink,
+} from "lucide-react";
+import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { PrAuditCase, PrAuditState } from "@/types/platform";
+import { buildOgImagePath, buildXIntentUrl } from "@/lib/share";
+
+interface DailyPrAuditViewProps {
+  /** シェアリンク（/?audit=041）からの着地時に最初に開く監査ID */
+  initialAuditId?: string | null;
+  prAudits: Record<string, PrAuditState>;
+  onUpdatePrAudit: (auditId: string, next: PrAuditState) => void;
+  onCompletePrAudit: (auditCase: PrAuditCase) => void;
+}
+
+const EMPTY_STATE: PrAuditState = {
+  selectedLine: null,
+  selectedReasonId: null,
+  submitted: false,
+  passed: false,
+};
+
+export function DailyPrAuditView({
+  initialAuditId,
+  prAudits,
+  onUpdatePrAudit,
+  onCompletePrAudit,
+}: DailyPrAuditViewProps) {
+  const [selectedAuditOverride, setSelectedAuditId] = useState<string | null>(null);
+  const selectedAuditId = selectedAuditOverride ?? initialAuditId ?? PR_AUDIT_CASES[0].id;
+  const [copiedShare, setCopiedShare] = useState<boolean>(false);
+  const [copiedRule, setCopiedRule] = useState<boolean>(false);
+
+  const activeCase =
+    PR_AUDIT_CASES.find((c) => c.id === selectedAuditId) ?? PR_AUDIT_CASES[0];
+  const state = prAudits[activeCase.id] ?? EMPTY_STATE;
+
+  const selectedLineObj = state.selectedLine
+    ? activeCase.diffLines.find((l) => l.lineNumber === state.selectedLine)
+    : null;
+  const selectedReasonObj = state.selectedReasonId
+    ? activeCase.reasonOptions.find((r) => r.id === state.selectedReasonId)
+    : null;
+
+  const passedTotalCount = PR_AUDIT_CASES.filter((c) => prAudits[c.id]?.passed).length;
+
+  const ogPath = buildOgImagePath({ kind: "audit", auditId: activeCase.id });
+
+  const handleSelectLine = (lineNumber: number) => {
+    if (state.passed) return;
+    onUpdatePrAudit(activeCase.id, {
+      ...state,
+      selectedLine: lineNumber,
+      submitted: false,
+    });
+  };
+
+  const handleSelectReason = (reasonId: string) => {
+    if (state.passed) return;
+    onUpdatePrAudit(activeCase.id, {
+      ...state,
+      selectedReasonId: reasonId,
+      submitted: false,
+    });
+  };
+
+  const handleRequestChanges = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!state.selectedLine || !state.selectedReasonId) return;
+
+    const isLineCorrect = state.selectedLine === activeCase.vulnerableLineNumber;
+    const isReasonCorrect = Boolean(selectedReasonObj?.isCorrect);
+    const passed = isLineCorrect && isReasonCorrect;
+
+    onUpdatePrAudit(activeCase.id, {
+      ...state,
+      submitted: true,
+      passed,
+    });
+
+    if (passed) {
+      onCompletePrAudit(activeCase);
+    }
+  };
+
+  const handleRetry = () => {
+    onUpdatePrAudit(activeCase.id, { ...EMPTY_STATE });
+  };
+
+  const handleCopy = async (text: string, type: "share" | "rule") => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Ignore clipboard failures in restricted environments
+    }
+    if (type === "share") {
+      setCopiedShare(true);
+      window.setTimeout(() => setCopiedShare(false), 2500);
+    } else {
+      setCopiedRule(true);
+      window.setTimeout(() => setCopiedRule(false), 2500);
+    }
+  };
+
+  return (
+    <div className="min-h-[calc(100vh-48px)] bg-[#FFFFFF]">
+      {/* Archive Selector Strip (Clean flat tabs for #042 down to #038) */}
+      <div className="bg-[#FFFFFF] border-b border-slate-200">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 flex items-center justify-between gap-4 overflow-x-auto">
+          <div className="flex items-center gap-1 h-11">
+            {PR_AUDIT_CASES.map((item) => {
+              const isSelected = item.id === activeCase.id;
+              const isPassed = Boolean(prAudits[item.id]?.passed);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setSelectedAuditId(item.id)}
+                  className={`relative h-full px-3 flex items-center gap-1.5 text-xs whitespace-nowrap transition-colors cursor-pointer ${
+                    isSelected
+                      ? "text-[#0F172A] font-semibold"
+                      : "text-[#475569] hover:text-[#0F172A]"
+                  }`}
+                >
+                  <span className="font-mono">#{item.id}</span>
+                  <span className="text-[11px] font-mono text-[#64748B] hidden sm:inline">
+                    {item.cweCode}
+                  </span>
+                  {isPassed && (
+                    <CheckCircle2
+                      className="w-3.5 h-3.5 text-[#059669]"
+                      strokeWidth={2}
+                    />
+                  )}
+                  {isSelected && (
+                    <span className="absolute bottom-0 left-0 right-0 h-[2px] bg-[#2563EB]" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <span className="font-mono text-[11px] text-[#64748B] whitespace-nowrap shrink-0 tabular-nums">
+            ARCHIVE: {passedTotalCount}/{PR_AUDIT_CASES.length} 完了
+          </span>
+        </div>
+      </div>
+
+      {/* Daily Audit Header Bar */}
+      <div className="bg-[#F8FAFC] border-b border-slate-200">
+        <div className="max-w-5xl mx-auto px-6 lg:px-8 py-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-[#475569]">
+            <div className="flex flex-wrap items-center gap-5 font-mono tabular-nums">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F172A]">
+                <CalendarDays className="w-3.5 h-3.5 text-[#2563EB]" strokeWidth={1.75} />
+                <span>{activeCase.auditNumber}</span>
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-[#64748B]">
+              {activeCase.dateLabel} · +{activeCase.points} pts
+            </span>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h1 className="text-xl font-semibold text-[#0F172A] tracking-tight">
+                {activeCase.prTitle}
+              </h1>
+              <span className="font-mono text-lg text-[#64748B] font-normal">
+                {activeCase.prNumber}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569]">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium ${
+                  state.passed
+                    ? "bg-[#FEF2F2] text-[#DC2626]"
+                    : "bg-[#ECFDF5] text-[#059669]"
+                }`}
+              >
+                <GitPullRequest className="w-3.5 h-3.5" strokeWidth={2} />
+                <span>{state.passed ? "Changes requested" : "Open"}</span>
+              </span>
+              <span>
+                <strong className="font-mono text-[#0F172A]">{activeCase.author}</strong>{" "}
+                wants to merge 1 commit into{" "}
+                <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A]">
+                  {activeCase.targetBranch}
+                </code>{" "}
+                from{" "}
+                <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[#F1F5F9] text-[#0F172A]">
+                  {activeCase.sourceBranch}
+                </code>
+              </span>
+            </div>
+
+            <p className="text-xs text-[#475569] leading-relaxed max-w-3xl pt-1">
+              {activeCase.description}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Files Changed Diff & Review Workspace */}
+      <div className="max-w-5xl mx-auto px-6 lg:px-8 py-8 space-y-8">
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+            <div className="flex items-center gap-2 text-xs">
+              <FileCode2 className="w-4 h-4 text-[#64748B]" strokeWidth={1.75} />
+              <span className="font-mono font-medium text-[#0F172A]">
+                {activeCase.filePath}
+              </span>
+              <span className="font-mono text-[11px] text-[#059669]">
+                +{activeCase.additions}
+              </span>
+              <span className="font-mono text-[11px] text-[#DC2626]">
+                -{activeCase.deletions}
+              </span>
+            </div>
+            <span className="text-xs text-[#64748B]">
+              マージ前に差し戻すべき危険な1行をクリックして選択
+            </span>
+          </div>
+
+          {/* Dark Slate #0F172A Interactive Diff */}
+          <div className="rounded-md bg-[#0F172A] overflow-hidden">
+            <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
+              <span>{activeCase.hunkHeader}</span>
+              <span>
+                {state.selectedLine
+                  ? `SELECTED: LINE ${state.selectedLine}`
+                  : "CLICK ANY LINE TO FLAG"}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto py-1.5 font-mono text-xs code-scroll">
+              {activeCase.diffLines.map((line) => {
+                const isSelected = state.selectedLine === line.lineNumber;
+                const showCorrectHighlight = state.submitted && line.isVulnerable;
+
+                let rowBg =
+                  line.type === "add"
+                    ? "bg-emerald-500/[0.08] hover:bg-slate-800/80 text-slate-100"
+                    : "hover:bg-slate-800/60 text-slate-400";
+
+                if (isSelected) rowBg = "bg-[#2563EB]/25 text-white";
+                if (showCorrectHighlight) rowBg = "bg-rose-500/20 text-rose-100";
+
+                return (
+                  <button
+                    key={line.lineNumber}
+                    type="button"
+                    onClick={() => handleSelectLine(line.lineNumber)}
+                    className={`w-full text-left flex items-center px-3 leading-6 whitespace-pre transition-colors ${
+                      state.passed ? "cursor-default" : "cursor-pointer"
+                    } ${rowBg}`}
+                  >
+                    <span className="w-5 shrink-0 select-none text-center">
+                      {isSelected ? (
+                        <span className="inline-block w-1.5 h-3.5 rounded-sm bg-[#2563EB]" />
+                      ) : showCorrectHighlight ? (
+                        <span className="inline-block w-1.5 h-3.5 rounded-sm bg-[#DC2626]" />
+                      ) : null}
+                    </span>
+                    <span className="w-7 text-right pr-2 text-slate-500 select-none tabular-nums shrink-0">
+                      {line.oldLineNumber ?? ""}
+                    </span>
+                    <span className="w-7 text-right pr-3 text-slate-500 select-none tabular-nums shrink-0">
+                      {line.lineNumber}
+                    </span>
+                    <span
+                      className={`w-4 select-none shrink-0 font-semibold ${
+                        line.type === "add" ? "text-emerald-400" : "text-slate-600"
+                      }`}
+                    >
+                      {line.type === "add" ? "+" : " "}
+                    </span>
+                    <span className="flex-1">{line.content || " "}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* Review Decision Form */}
+        <form onSubmit={handleRequestChanges} className="space-y-6 pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
+            <div className="flex items-center gap-2">
+              <MessageSquareWarning
+                className="w-4 h-4 text-[#0F172A]"
+                strokeWidth={1.75}
+              />
+              <h2 className="text-sm font-semibold text-[#0F172A]">
+                レビュー指摘事項（Request Changes）
+              </h2>
+            </div>
+
+            {selectedLineObj ? (
+              <span className="font-mono text-xs text-[#2563EB] font-medium">
+                選択中の行: Line {selectedLineObj.lineNumber}
+              </span>
+            ) : (
+              <span className="text-xs text-[#64748B]">
+                まだ行が選択されていません（上のDiffをクリック）
+              </span>
+            )}
+          </div>
+
+          <div className="divide-y divide-slate-200 border-b border-slate-200">
+            {activeCase.reasonOptions.map((option) => {
+              const checked = state.selectedReasonId === option.id;
+              return (
+                <label
+                  key={option.id}
+                  className={`flex items-start gap-3 py-3.5 px-2 transition-colors ${
+                    state.passed ? "cursor-default" : "cursor-pointer"
+                  } ${checked ? "bg-[#F8FAFC]" : "hover:bg-[#F8FAFC]"}`}
+                >
+                  <input
+                    type="radio"
+                    name={`pr-audit-reason-${activeCase.id}`}
+                    value={option.id}
+                    disabled={state.passed}
+                    checked={checked}
+                    onChange={() => handleSelectReason(option.id)}
+                    className="mt-1 accent-[#2563EB]"
+                  />
+                  <div className="space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-mono text-[11px] font-semibold text-[#475569]">
+                        {option.cwe}
+                      </span>
+                      <span className="font-medium text-[#0F172A]">{option.label}</span>
+                    </div>
+                    <p className="text-xs text-[#64748B] leading-relaxed">
+                      {option.description}
+                    </p>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <span className="text-xs text-[#64748B]">
+              {state.passed
+                ? `${activeCase.auditNumber} の差し戻しレビュー完了。${activeCase.cweCode} 規約がポートフォリオに保存されました。`
+                : "危険な1行と脆弱性の根拠を1つずつ選択して Request Changes を実行してください。"}
+            </span>
+
+            <div className="flex items-center gap-2.5">
+              {state.submitted && !state.passed && (
+                <button
+                  type="button"
+                  onClick={handleRetry}
+                  className="h-9 px-3.5 rounded-md bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-slate-200 text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>選択し直す</span>
+                </button>
+              )}
+
+              <button
+                type="submit"
+                disabled={
+                  state.passed || !state.selectedLine || !state.selectedReasonId
+                }
+                className={`h-9 px-4 rounded-md text-xs font-medium transition-colors ${
+                  state.passed
+                    ? "bg-[#ECFDF5] text-[#059669] cursor-default"
+                    : state.selectedLine && state.selectedReasonId
+                    ? "bg-[#DC2626] hover:bg-[#B91C1C] text-white cursor-pointer"
+                    : "bg-[#F1F5F9] text-[#94A3B8] cursor-not-allowed"
+                }`}
+              >
+                {state.passed ? "✓ Request Changes 提出済" : "Request Changes"}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {/* Post-Submission Result, CWE Explanation & X Share (share only after a correct review) */}
+        {state.submitted && (
+          <section className="pt-8 border-t border-slate-200 space-y-6">
+            <div
+              className={`px-4 py-3.5 rounded-md flex flex-wrap items-start justify-between gap-4 ${
+                state.passed
+                  ? "bg-[#ECFDF5] border-l-2 border-[#059669]"
+                  : "bg-[#FEF2F2] border-l-2 border-[#DC2626]"
+              }`}
+            >
+              <div className="flex items-start gap-2.5 text-xs">
+                {state.passed ? (
+                  <CheckCircle2
+                    className="w-4 h-4 text-[#059669] shrink-0 mt-0.5"
+                    strokeWidth={2}
+                  />
+                ) : (
+                  <XCircle
+                    className="w-4 h-4 text-[#DC2626] shrink-0 mt-0.5"
+                    strokeWidth={2}
+                  />
+                )}
+                <div className="space-y-1">
+                  <div
+                    className={`font-semibold text-sm ${
+                      state.passed ? "text-[#059669]" : "text-[#DC2626]"
+                    }`}
+                  >
+                    {state.passed
+                      ? `差し戻し成功 — Line ${activeCase.vulnerableLineNumber} (${activeCase.cweCode}) を正確に検出 (+${activeCase.points} pts)`
+                      : `指摘が一致しませんでした（選択: Line ${state.selectedLine} / 正解: Line ${activeCase.vulnerableLineNumber} · ${activeCase.cweCode}）`}
+                  </div>
+                  <p className="text-[#475569]">
+                    {state.passed
+                      ? "マージ前に重大なセキュリティ欠陥をブロックしました。"
+                      : "下記の解説を確認するか、「選択し直す」から再チャレンジできます。"}
+                  </p>
+                </div>
+              </div>
+
+              {state.passed && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <a
+                  href={buildXIntentUrl(activeCase.shareText, {
+                    kind: "audit",
+                    auditId: activeCase.id,
+                  })}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="h-8 px-3 rounded-md bg-[#0F172A] hover:bg-slate-800 text-white text-xs font-medium inline-flex items-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  <span>Xでシェア</span>
+                  <ExternalLink className="w-3 h-3 opacity-75" />
+                </a>
+
+                <button
+                  type="button"
+                  onClick={() => handleCopy(activeCase.shareText, "share")}
+                  className="h-8 px-3 rounded-md bg-[#FFFFFF] hover:bg-[#F8FAFC] border border-slate-200 text-xs font-medium text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {copiedShare ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#059669]" />
+                      <span className="text-[#059669]">コピー済</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#475569]" />
+                      <span>シェア文コピー</span>
+                    </>
+                  )}
+                </button>
+
+                <a
+                  href={ogPath}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-mono text-[#2563EB] hover:underline inline-flex items-center gap-1 px-1.5"
+                >
+                  <span>OGP画像</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+              )}
+            </div>
+
+            {/* CWE Technical Explanation & Safe Code */}
+            <div className="pt-5 border-t border-slate-200 space-y-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2 font-mono text-xs">
+                  <span className="font-semibold text-[#DC2626]">
+                    {activeCase.cweCode}
+                  </span>
+                  <span className="text-[#64748B]">{activeCase.cweTitle}</span>
+                </div>
+                <p className="text-sm text-[#475569] leading-relaxed">
+                  {activeCase.explanation}
+                </p>
+              </div>
+
+              <div className="rounded-md bg-[#0F172A] text-slate-200 overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-800 flex items-center justify-between text-[11px] font-mono text-slate-400">
+                  <span>RECOMMENDED SAFE IMPLEMENTATION</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(activeCase.cursorRuleMarkdown, "rule")}
+                    className="text-sky-400 hover:underline inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedRule ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        <span className="text-emerald-400">.cursorrules コピー済</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>{activeCase.cweCode} .cursorrules をコピー</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                <pre className="p-4 font-mono text-xs text-emerald-200 overflow-x-auto leading-relaxed code-scroll">
+                  {activeCase.safeReplacementCode}
+                </pre>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}
