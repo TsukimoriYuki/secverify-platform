@@ -6,8 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 import { AVAILABLE_MODULES } from "@/data/roadmapData";
 import { HeroQuickLab } from "@/components/lp/HeroQuickLab";
-import { MarketDemand, CareerRoadmap, QuestPath, TrustSection, KitSection } from "@/components/lp/LpSections";
-import { scrollToId } from "@/components/lp/scroll";
+import { MarketDemand, CareerRoadmap, QuestPath, TrustSection, KitSection, ClosingCta } from "@/components/lp/LpSections";
 import type { ViewTab } from "@/types/platform";
 import { buildThreatTemplates, type ThreatLine } from "@/components/home/threatLog";
 import type { GlobePulse } from "@/components/home/GlobeCanvas";
@@ -82,7 +81,7 @@ export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => onOpenTab("path")}
+                onClick={() => onOpenTab("learn")}
                 className="h-11 px-5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-colors duration-100 cursor-pointer"
               >
                 クエストパスを始める（無料）
@@ -90,7 +89,7 @@ export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
               </button>
               <button
                 type="button"
-                onClick={() => onOpenTab("sandbox")}
+                onClick={() => onOpenTab("practice")}
                 className="h-11 px-5 rounded-md border border-white/20 bg-sv-0 hover:bg-white/5 text-sm font-medium text-zinc-100 transition-colors duration-100 cursor-pointer"
               >
                 実戦ラボに直行
@@ -148,19 +147,7 @@ export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
       <TrustSection />
       <KitSection />
 
-      <section>
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-12 flex flex-wrap items-center justify-between gap-5">
-          <h2 className="text-xl font-semibold tracking-tight text-zinc-50">まずは 20 秒、手を動かしてみましょう</h2>
-          <button
-            type="button"
-            onClick={() => scrollToId("quick-lab")}
-            className="h-11 px-5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 transition-colors duration-100 cursor-pointer"
-          >
-            20秒体験へ戻る
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </section>
+      <ClosingCta onOpenTab={onOpenTab} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { PlayableStageId, ViewTab } from "@/types/platform";
+import type { PlayableStageId, PracticeSub, ViewTab } from "@/types/platform";
 
 /**
  * シェア導線のユーティリティ。
@@ -40,7 +40,7 @@ export function appDeepLinkPath(target: ShareTarget): string {
     case "audit":
       return `/?audit=${target.auditId}`;
     case "incident":
-      return "/?tab=portfolio";
+      return "/?tab=incident";
   }
 }
 
@@ -56,28 +56,54 @@ export function shareTargetForPortfolioEntry(entryId: string): ShareTarget | nul
 
 export interface DeepLink {
   tab: ViewTab | null;
+  /** 演習タブのサブビュー（tab が practice のとき） */
+  sub: PracticeSub | null;
   stageId: string | null;
   auditId: string | null;
   hasTarget: boolean;
 }
 
-/** `?stage=2-1` / `?audit=041` / `?tab=portfolio` を解釈する（未知の値は無視） */
+/** 旧タブ名（〜v2.0 Sprint 2）→ 新しい 5 タブ＋サブビューへの対応表 */
+const LEGACY_TABS: Record<string, { tab: ViewTab; sub: PracticeSub | null }> = {
+  home: { tab: "home", sub: null },
+  mypage: { tab: "mypage", sub: null },
+  learn: { tab: "learn", sub: null },
+  path: { tab: "learn", sub: null },
+  map: { tab: "learn", sub: null },
+  study: { tab: "learn", sub: null },
+  practice: { tab: "practice", sub: "lab" },
+  sandbox: { tab: "practice", sub: "lab" },
+  lab: { tab: "practice", sub: "lab" },
+  "pr-audit": { tab: "practice", sub: "audit" },
+  audit: { tab: "practice", sub: "audit" },
+  portfolio: { tab: "practice", sub: "incident" },
+  incident: { tab: "practice", sub: "incident" },
+  stages: { tab: "practice", sub: "stages" },
+  event: { tab: "event", sub: null },
+};
+
+const SUBS: readonly string[] = ["lab", "audit", "incident", "stages"];
+
+/** `?stage=2-1` / `?audit=041` / `?tab=...`（旧名も可）を解釈する（未知の値は無視） */
 export function parseDeepLink(search: string): DeepLink {
   const sp = new URLSearchParams(search);
   const stage = sp.get("stage");
   const audit = sp.get("audit");
   const tab = sp.get("tab");
+  const sub = sp.get("sub");
 
   if (stage && isPlayableStageId(stage)) {
-    return { tab: "learn", stageId: stage, auditId: null, hasTarget: true };
+    return { tab: "practice", sub: "stages", stageId: stage, auditId: null, hasTarget: true };
   }
   if (audit && /^\d{3}$/.test(audit)) {
-    return { tab: "pr-audit", stageId: null, auditId: audit, hasTarget: true };
+    return { tab: "practice", sub: "audit", stageId: null, auditId: audit, hasTarget: true };
   }
-  if (tab === "home" || tab === "mypage" || tab === "map" || tab === "learn" || tab === "pr-audit" || tab === "portfolio" || tab === "sandbox" || tab === "path") {
-    return { tab, stageId: null, auditId: null, hasTarget: true };
+  if (tab && Object.prototype.hasOwnProperty.call(LEGACY_TABS, tab)) {
+    const m = LEGACY_TABS[tab];
+    const s = m.tab === "practice" && sub && SUBS.includes(sub) ? (sub as PracticeSub) : m.sub;
+    return { tab: m.tab, sub: s, stageId: null, auditId: null, hasTarget: true };
   }
-  return { tab: null, stageId: null, auditId: null, hasTarget: false };
+  return { tab: null, sub: null, stageId: null, auditId: null, hasTarget: false };
 }
 
 /** OGP 画像URL（scripts/generate-og.mjs で事前生成した /og/*.png。静的エクスポートのため動的ルートは使わない） */

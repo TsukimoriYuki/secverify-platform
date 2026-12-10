@@ -7,7 +7,6 @@ import { MyPageView } from "@/components/mypage/MyPageView";
 import { LearnView } from "@/components/LearnView";
 import dynamic from "next/dynamic";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
-import { RoadmapView } from "@/components/RoadmapView";
 import { FoundationView } from "@/components/foundations/FoundationView";
 import type { StudyProgress } from "@/components/study/StudyView";
 import { StudyViewLoader } from "@/components/study/StudyViewLoader";
@@ -23,9 +22,14 @@ const SandboxHub = dynamic(() => import("@/components/sandbox/SandboxHub").then(
   loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">実戦ラボを読み込み中…</p>,
 });
 // 一本道クエストパス（入門レッスン本体を含む）は、タブを開いたときに読み込む
-const QuestPathView = dynamic(() => import("@/components/path/QuestPathView").then((m) => m.QuestPathView), {
+const UnifiedLearnView = dynamic(() => import("@/components/learn/UnifiedLearnView").then((m) => m.UnifiedLearnView), {
   ssr: false,
-  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">クエストパスを読み込み中…</p>,
+  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">学習ロードマップを読み込み中…</p>,
+});
+// イベント（問題データ込み）も、タブを開いたときに読み込む
+const EventView = dynamic(() => import("@/components/event/EventView").then((m) => m.EventView), {
+  ssr: false,
+  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">イベントを読み込み中…</p>,
 });
 import { STUDY_INDEX } from "@/data/studyIndex";
 import {
@@ -40,6 +44,7 @@ import {
   PrAuditState,
   StageProgress,
   ViewTab,
+  PracticeSub,
 } from "@/types/platform";
 import { LEARNER_PROFILE } from "@/data/profileData";
 import { CURRICULUM_STAGES, STAGE_DIGEST_MAP } from "@/data/curriculumData";
@@ -47,10 +52,8 @@ import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 import { CHALLENGE_ANSWERS, INCIDENT_META } from "@/data/challengeData";
 import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
 import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
-import { ArrowLeft } from "lucide-react";
 import { parseDeepLink } from "@/lib/share";
 import { sanitizeActivityLog } from "@/lib/activity";
-import { BURP_TOTAL, PATCH_TOTAL, useLabProgress } from "@/lib/labProgress";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 const STORAGE_KEY = "secverify_platform_state_v3";
@@ -240,6 +243,8 @@ export function PlatformShell() {
   const deepLink = useMemo(() => parseDeepLink(locationSearch), [locationSearch]);
 
   const [tabOverride, setActiveTab] = useState<ViewTab | null>(null);
+  /** 演習タブのサブビュー（未指定なら ディープリンク → 実戦ラボ） */
+  const [subOverride, setPracticeSub] = useState<PracticeSub | null>(null);
   const [stageOverride, setSelectedStageId] = useState<string | null>(null);
 
   const [auditJump, setAuditJump] = useState<{ id: string; n: number } | null>(null);
@@ -250,9 +255,14 @@ export function PlatformShell() {
 
   // 既定はホーム。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
   const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "home";
+  const practiceSub: PracticeSub = subOverride ?? deepLink.sub ?? "lab";
+  const goPractice = (sub: PracticeSub) => {
+    setPracticeSub(sub);
+    setActiveTab("practice");
+  };
   // PR Audit（約 459KB のデータ込み）は初回に開くまでマウントしない。開いた後は状態を保つため mounted のまま隠す
   const [prAuditVisited, setPrAuditVisited] = useState(false);
-  if (activeTab === "pr-audit" && !prAuditVisited) setPrAuditVisited(true);
+  if (activeTab === "practice" && practiceSub === "audit" && !prAuditVisited) setPrAuditVisited(true);
   const selectedStageId = stageOverride ?? deepLink.stageId ?? "0-1";
 
   const state = useSyncExternalStore(
@@ -272,17 +282,9 @@ export function PlatformShell() {
     activityLog,
   } = state;
 
-  const learnCompletedCount = PLAYABLE_STAGE_IDS.filter(
-    (id) => stageProgress[id]?.patched
-  ).length;
-
   const prAuditCompletedCount = PR_AUDIT_INDEX.filter(
     (c) => prAudits[c.id]?.passed
   ).length;
-
-  const lab = useLabProgress();
-  const labDoneCount =
-    Object.values(lab.patch).filter((e) => e.passed).length + Object.values(lab.burp).filter((e) => e.passed).length;
 
   const challengeSolvedCount =
     Number(challengeAnswers.q1Solved) +
@@ -561,7 +563,7 @@ export function PlatformShell() {
   /** 指定の PR Audit 問題を開く（教育モジュールからの「対応する問題に挑戦」） */
   const handleOpenAudit = (id: string) => {
     setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
-    setActiveTab("pr-audit");
+    goPractice("audit");
     goTop();
   };
 
@@ -574,20 +576,20 @@ export function PlatformShell() {
 
   const handleOpenModule = (target: ModuleTarget) => {
     if (target.kind === "foundation") {
-      setActiveTab("map");
+      setActiveTab("learn");
       setOpenStudy(null);
       setOpenFoundation(target.id);
     } else if (target.kind === "study") {
-      setActiveTab("map");
+      setActiveTab("learn");
       setOpenFoundation(null);
       setOpenStudy(target.id);
     } else if (target.kind === "stage") {
       setSelectedStageId(target.id);
-      setActiveTab("learn");
+      goPractice("stages");
     } else if (target.kind === "pr-audit") {
-      setActiveTab("pr-audit");
+      goPractice("audit");
     } else {
-      setActiveTab("portfolio");
+      goPractice("incident");
     }
     goTop();
   };
@@ -595,7 +597,7 @@ export function PlatformShell() {
   const handleBackToMap = () => {
     setOpenFoundation(null);
     setOpenStudy(null);
-    setActiveTab("map");
+    setActiveTab("learn");
     goTop();
   };
 
@@ -603,12 +605,12 @@ export function PlatformShell() {
     setOpenFoundation(null);
     setOpenStudy(null);
     setLevelCheckSignal((n) => n + 1);
-    setActiveTab("map");
+    setActiveTab("learn");
     window.scrollTo({ top: 0 });
   };
 
   const handleSelectTab = (tab: ViewTab) => {
-    if (tab === "map") {
+    if (tab === "learn") {
       setOpenFoundation(null);
       setOpenStudy(null);
     }
@@ -819,6 +821,7 @@ export function PlatformShell() {
     cachedRaw = null;
     cachedSnapshot = DEFAULT_PERSISTED_STATE;
     setActiveTab(null);
+    setPracticeSub(null);
     setOpenFoundation(null);
     setOpenStudy(null);
     setSelectedStageId(null);
@@ -836,15 +839,10 @@ export function PlatformShell() {
         mapTotal={AVAILABLE_MODULES.length}
         totalScore={totalScore}
         maxScore={MAX_SCORE}
-        learnCompletedCount={learnCompletedCount}
-        prAuditCompletedCount={prAuditCompletedCount}
-        challengeSolvedCount={challengeSolvedCount}
-        prAuditTotal={PR_AUDIT_INDEX.length}
-        labDoneCount={Math.min(labDoneCount, PATCH_TOTAL + BURP_TOTAL)}
-        labTotal={PATCH_TOTAL + BURP_TOTAL}
       />
 
       <main className="pt-12">
+        {activeTab === "practice" && <PracticeBar sub={practiceSub} onSelect={(sub) => { setPracticeSub(sub); goTop(); }} />}
         {activeTab === "home" && (
           <HomeView
             onOpenTab={(tab) => {
@@ -853,7 +851,7 @@ export function PlatformShell() {
             }}
             onOpenAudit={(id) => {
               setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
-              setActiveTab("pr-audit");
+              goPractice("audit");
               goTop();
             }}
           />
@@ -867,7 +865,7 @@ export function PlatformShell() {
             active={activeTab === "mypage"}
             onOpenAudit={(id) => {
               setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
-              setActiveTab("pr-audit");
+              goPractice("audit");
               goTop();
             }}
             onOpenModule={handleOpenModule}
@@ -875,13 +873,13 @@ export function PlatformShell() {
             studyTotal={STUDY_INDEX.length}
             onStartLevelCheck={handleStartLevelCheck}
             onOpenLab={() => {
-              setActiveTab("sandbox");
+              goPractice("lab");
               goTop();
             }}
           />
         </div>
 
-        <div className={activeTab === "map" ? "block" : "hidden"}>
+        <div className={activeTab === "learn" ? "block" : "hidden"}>
           {openStudy ? (
             <StudyViewLoader
               key={`s-${openStudy}-${resetKey}`}
@@ -904,13 +902,22 @@ export function PlatformShell() {
               onSubmit={(correct) => handleSubmitFoundation(openFoundation, correct)}
               next={foundationNext(openFoundation)}
             />
-          ) : (
-            <RoadmapView key={`map-${resetKey}`} doneByNo={doneByNo} onOpenModule={handleOpenModule} levelCheckSignal={levelCheckSignal} />
-          )}
+          ) : activeTab === "learn" ? (
+            <UnifiedLearnView
+              key={`learn-${resetKey}`}
+              doneByNo={doneByNo}
+              onOpenModule={handleOpenModule}
+              onOpenPractice={(sub) => {
+                goPractice(sub);
+                goTop();
+              }}
+              onOpenAudit={handleOpenAudit}
+              levelCheckSignal={levelCheckSignal}
+            />
+          ) : null}
         </div>
 
-        <div className={activeTab === "learn" ? "block" : "hidden"}>
-          <BackToMap onClick={handleBackToMap} />
+        <div className={activeTab === "practice" && practiceSub === "stages" ? "block" : "hidden"}>
           <LearnView
             key={`learn-${resetKey}`}
             selectedStageId={selectedStageId}
@@ -921,19 +928,19 @@ export function PlatformShell() {
             onRecordStageHint={handleRecordStageHint}
             onRecordStageAttempt={handleRecordStageAttempt}
             onOpenPrAudit={() => {
-              setActiveTab("pr-audit");
+              goPractice("audit");
               window.scrollTo({ top: 0 });
             }}
             onOpenChallenge={() => {
-              setActiveTab("portfolio");
+              goPractice("incident");
               window.scrollTo({ top: 0 });
             }}
             onOpenFoundation={(id) => handleOpenModule({ kind: "foundation", id })}
           />
         </div>
 
-        {(prAuditVisited || activeTab === "pr-audit") && (
-          <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
+        {(prAuditVisited || (activeTab === "practice" && practiceSub === "audit")) && (
+          <div className={activeTab === "practice" && practiceSub === "audit" ? "block" : "hidden"}>
             <DailyPrAuditView
               key={`pr-${resetKey}`}
               initialAuditId={deepLink.auditId}
@@ -946,30 +953,16 @@ export function PlatformShell() {
           </div>
         )}
 
-        {activeTab === "path" && (
-          <QuestPathView
-            onOpenTab={(tab) => {
-              handleSelectTab(tab);
-              goTop();
-            }}
-            onOpenAudit={(id) => {
-              setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
-              setActiveTab("pr-audit");
-              goTop();
-            }}
-            onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
-          />
-        )}
-
-        {activeTab === "sandbox" && (
+        {activeTab === "practice" && practiceSub === "lab" && (
           <SandboxHub onPass={handleLabPass} onOpenStudy={(id) => handleOpenModule({ kind: "study", id })} />
         )}
 
-        <div className={activeTab === "portfolio" ? "block" : "hidden"}>
-          <BackToMap onClick={handleBackToMap} />
+        {activeTab === "event" && <EventView />}
+
+        <div className={activeTab === "practice" && practiceSub === "incident" ? "block" : "hidden"}>
           <ChallengePortfolioView
             key={`ch-${resetKey}`}
-            isActive={activeTab === "portfolio"}
+            isActive={activeTab === "practice" && practiceSub === "incident"}
             totalScore={totalScore}
             maxScore={MAX_SCORE}
             answersState={challengeAnswers}
@@ -985,17 +978,31 @@ export function PlatformShell() {
   );
 }
 
-function BackToMap({ onClick }: { onClick: () => void }) {
+const PRACTICE_TABS: { id: PracticeSub; label: string }[] = [
+  { id: "lab", label: "⚔️ 実戦ラボ" },
+  { id: "audit", label: "🔍 PRコード監査（80問）" },
+  { id: "incident", label: "🚨 インシデント調査" },
+  { id: "stages", label: "🛠 演習ステージ" },
+];
+
+/** 演習タブ上部のサブタブ切り替え */
+function PracticeBar({ sub, onSelect }: { sub: PracticeSub; onSelect: (s: PracticeSub) => void }) {
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-3">
-      <button
-        type="button"
-        onClick={onClick}
-        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#475569] hover:text-[#0F172A] cursor-pointer"
-      >
-        <ArrowLeft className="w-3.5 h-3.5" />
-        学習マップに戻る
-      </button>
+    <div className="bg-sv-0 border-b border-white/10 sticky top-12 z-40">
+      <div role="tablist" aria-label="演習の切り替え" className="max-w-5xl mx-auto px-3 sm:px-6 flex items-center gap-1 overflow-x-auto dark-scroll">
+        {PRACTICE_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={sub === t.id}
+            onClick={() => onSelect(t.id)}
+            className={`h-11 px-3 text-xs whitespace-nowrap border-b-2 cursor-pointer ${sub === t.id ? "border-cyan-300 text-zinc-50 font-semibold" : "border-transparent text-zinc-400 hover:text-zinc-100"}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -92,13 +92,13 @@ interface QuestNode {
 
 export function QuestPath({ onOpenTab, onOpenAudit }: { onOpenTab: (t: ViewTab) => void; onOpenAudit: (id: string) => void }) {
   const nodes: QuestNode[] = [
-    { icon: <Globe className="w-5 h-5" />, label: "Phase 0", sub: "Web基礎", go: { tab: "map" } },
-    { icon: <Code2 className="w-5 h-5" />, label: "Phase 1", sub: "クライアント防御", go: { tab: "map" } },
-    { icon: <Swords className="w-5 h-5" />, label: "中ボス", sub: "Mini Burp", boss: "mid", go: { tab: "sandbox" } },
-    { icon: <ShieldCheck className="w-5 h-5" />, label: "中ボス", sub: "Patch Sandbox", boss: "mid", go: { tab: "sandbox" } },
+    { icon: <Globe className="w-5 h-5" />, label: "Phase 0", sub: "Web基礎", go: { tab: "learn" } },
+    { icon: <Code2 className="w-5 h-5" />, label: "Phase 1", sub: "クライアント防御", go: { tab: "learn" } },
+    { icon: <Swords className="w-5 h-5" />, label: "中ボス", sub: "Mini Burp", boss: "mid", go: { tab: "practice" } },
+    { icon: <ShieldCheck className="w-5 h-5" />, label: "中ボス", sub: "Patch Sandbox", boss: "mid", go: { tab: "practice" } },
     { icon: <GitPullRequest className="w-5 h-5" />, label: "大ボス", sub: "PR Audit #041", boss: "big", go: { audit: "041" } },
-    { icon: <KeyRound className="w-5 h-5" />, label: "Phase 2", sub: "認証・認可", go: { tab: "map" } },
-    { icon: <GraduationCap className="w-5 h-5" />, label: "卒業試験", sub: "Capstone", boss: "big", go: { tab: "map" } },
+    { icon: <KeyRound className="w-5 h-5" />, label: "Phase 2", sub: "認証・認可", go: { tab: "learn" } },
+    { icon: <GraduationCap className="w-5 h-5" />, label: "卒業試験", sub: "Capstone", boss: "big", go: { tab: "learn" } },
   ];
   const emoji = ["🌐", "💻", "⚔", "🛡", "👑", "🔑", "🎓"];
   return (
@@ -206,6 +206,39 @@ export function KitSection() {
               </div>
             );
           })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** LP 最下部の最終クロージング CTA */
+export function ClosingCta({ onOpenTab }: { onOpenTab: (t: ViewTab) => void }) {
+  return (
+    <section id="closing-cta" className="scroll-mt-12">
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 py-16">
+        <div className="rounded-2xl border border-cyan-400/40 bg-gradient-to-br from-cyan-400/10 to-transparent px-6 py-10 sm:px-10 text-center space-y-4">
+          <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-50">まずは今日、3 分だけ試してみよう。</h2>
+          <p className="text-sm sm:text-base text-zinc-300 leading-relaxed max-w-2xl mx-auto">
+            登録不要・完全無料。日常のたとえ話から始めて、自分のペースで実戦スキルまで身につけられます。
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={() => onOpenTab("learn")}
+              className="h-12 px-6 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-colors duration-100 cursor-pointer"
+            >
+              学習を始める（無料）
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenTab("practice")}
+              className="h-12 px-6 rounded-md border border-white/20 bg-sv-0 hover:bg-white/5 text-sm font-medium text-zinc-100 transition-colors duration-100 cursor-pointer"
+            >
+              演習ラボを見る
+            </button>
+          </div>
         </div>
       </div>
     </section>

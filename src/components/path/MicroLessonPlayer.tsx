@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ArrowRight, X } from "lucide-react";
+import { orderFor } from "@/lib/shuffle";
 import type { GentleQuiz } from "@/data/gentlePathData";
 import { completeReview, completeStep, recordQuizAnswer, streakLabel, type CompleteResult } from "@/lib/habitEngine";
 
@@ -13,19 +14,6 @@ export interface LessonInput {
   card: string[];
   termNote: string;
   quizzes: GentleQuiz[];
-}
-
-/** 選択肢の並びを quiz.id から決定的にシャッフルする（正解の位置を毎回 0 番にしない） */
-function orderFor(quiz: GentleQuiz): number[] {
-  let h = 0;
-  for (const c of quiz.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const idx = [0, 1, 2];
-  for (let i = 2; i > 0; i--) {
-    h = (h * 1103515245 + 12345) >>> 0;
-    const j = h % (i + 1);
-    [idx[i], idx[j]] = [idx[j], idx[i]];
-  }
-  return idx;
 }
 
 type Phase = { kind: "card" } | { kind: "quiz"; i: number } | { kind: "done" };
@@ -100,7 +88,7 @@ export function MicroLessonPlayer({ lesson, onExit }: { lesson: LessonInput; onE
 
         {phase.kind === "quiz" && (() => {
           const quiz = lesson.quizzes[phase.i];
-          const order = orderFor(quiz);
+          const order = orderFor(quiz.id);
           const ok = picked !== null && picked === quiz.answer;
           return (
             <>

@@ -445,7 +445,7 @@ function SyllabusDrawer({ module: m, onClose }: { module: RoadmapModule; onClose
   );
 }
 
-function GraduationSection() {
+export function GraduationSection() {
   const canDo = [
     "脆弱性の再現と影響評価",
     "本番品質の防御実装と PR レビュー",
