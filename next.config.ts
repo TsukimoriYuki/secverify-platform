@@ -41,13 +41,23 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  /**
+   * Cloudflare Pages（静的ホスティング）向けに out/ へ静的エクスポートする。
+   * 本番のセキュリティヘッダは headers() ではなく public/_headers（out/_headers）で配信する。
+   */
+  output: "export",
+  images: { unoptimized: true },
   /** X-Powered-By: Next.js を出さない（使用技術の露出を止める） */
   poweredByHeader: false,
-  cacheComponents: true,
-  partialPrefetching: true,
-  async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
-  },
+  // cacheComponents / partialPrefetching は output: "export" と併用できないため無効（全ページ静的書き出し）
+  /** output: "export" では headers() が本番出力に効かない。開発サーバー（next dev）のときだけ有効にする */
+  ...(isDev
+    ? {
+        async headers() {
+          return [{ source: "/:path*", headers: securityHeaders }];
+        },
+      }
+    : {}),
   turbopack: {
     rules: {
       "*.css": {

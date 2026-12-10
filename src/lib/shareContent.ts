@@ -110,10 +110,18 @@ export function resolveOgContent(searchParams: URLSearchParams): ShareContent {
   return content ?? HOME_SHARE_CONTENT;
 }
 
+/** ogQuery（type=audit&id=041 など）→ 事前生成した静的画像のパス（/og/audit-041.png） */
+export function ogImageFile(ogQuery: string): string {
+  const p = new URLSearchParams(ogQuery);
+  const type = p.get("type") ?? "home";
+  const id = p.get("id");
+  return `/og/${id ? `${type}-${id}` : type}.png`;
+}
+
 /** シェア用ページの Metadata（og:image / twitter:card=summary_large_image） */
 export function buildShareMetadata(content: ShareContent, pagePath: string) {
   const image = {
-    url: `/api/og?${content.ogQuery}`,
+    url: ogImageFile(content.ogQuery),
     width: 1200,
     height: 630,
     alt: `${content.code} — ${content.headline}`,

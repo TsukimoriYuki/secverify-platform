@@ -6,7 +6,7 @@ import type { PlayableStageId, ViewTab } from "@/types/platform";
  * X はシェアされた「ページ」の og:image / twitter:card を読んでカードを展開する。
  * 画像URL（/api/og?...）を直接シェアしてもカードにはならないため、
  * シェアURLは必ず /s/... のシェア用ページを指し、そのページの generateMetadata が
- * /api/og の画像を og:image として宣言する。
+ * /og/*.png（事前生成した静的画像）を og:image として宣言する。
  */
 
 const PLAYABLE_STAGE_IDS: readonly PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
@@ -80,16 +80,16 @@ export function parseDeepLink(search: string): DeepLink {
   return { tab: null, stageId: null, auditId: null, hasTarget: false };
 }
 
-/** OGP 画像URL（/api/og）。文言はサーバー側で type/id から解決される */
+/** OGP 画像URL（scripts/generate-og.mjs で事前生成した /og/*.png。静的エクスポートのため動的ルートは使わない） */
 export function buildOgImagePath(target?: ShareTarget): string {
-  if (!target) return "/api/og?type=home";
+  if (!target) return "/og/home.png";
   switch (target.kind) {
     case "stage":
-      return `/api/og?type=stage&id=${encodeURIComponent(target.stageId)}`;
+      return `/og/stage-${target.stageId}.png`;
     case "audit":
-      return `/api/og?type=audit&id=${encodeURIComponent(target.auditId)}`;
+      return `/og/audit-${target.auditId}.png`;
     case "incident":
-      return "/api/og?type=incident";
+      return "/og/incident.png";
   }
 }
 

@@ -5,9 +5,6 @@ import { buildShareMetadata, getShareContent } from "@/lib/shareContent";
 import { sharePagePath } from "@/lib/share";
 import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 
-// シェア用の着地ページは X から直接開かれる。アプリ内のクライアント遷移で
-// App Shell を共有する必要がないため、params を待つブロッキング描画でよい。
-export const instant = false;
 
 export function generateStaticParams() {
   return PR_AUDIT_INDEX.map((c) => ({ auditId: c.id }));

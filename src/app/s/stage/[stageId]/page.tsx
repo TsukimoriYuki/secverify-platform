@@ -7,9 +7,6 @@ import type { PlayableStageId } from "@/types/platform";
 
 const STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
 
-// シェア用の着地ページは X から直接開かれる。アプリ内のクライアント遷移で
-// App Shell を共有する必要がないため、params を待つブロッキング描画でよい。
-export const instant = false;
 
 export function generateStaticParams() {
   return STAGE_IDS.map((stageId) => ({ stageId }));
