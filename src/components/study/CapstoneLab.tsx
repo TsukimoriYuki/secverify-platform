@@ -138,13 +138,9 @@ const REPORT: { section: string; hint: string; items: Item[] }[] = [
   },
 ];
 
-/* 正解が先頭に固まらないよう、選択肢を並べ替える。単一選択は「先頭が正解」にならないことも保証する */
+/* 正解が先頭に固まらないよう、問題 ID をシードに選択肢を並べ替える（特定位置を強制しない） */
 function shuffleQuestions(qs: Q[]): Q[] {
-  return qs.map((q) => {
-    const opts = seededShuffle(q.opts, q.id);
-    if (opts[0].ok) [opts[0], opts[opts.length - 1]] = [opts[opts.length - 1], opts[0]];
-    return { ...q, opts };
-  });
+  return qs.map((q) => ({ ...q, opts: seededShuffle(q.opts, q.id) }));
 }
 const QUESTIONS_A = shuffleQuestions(PART_A);
 const QUESTIONS_B = shuffleQuestions(PART_B);
