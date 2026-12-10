@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
+import { LevelCheckModal } from "@/components/study/LevelCheckModal";
+import { LEVELS, LEVEL_QUESTIONS, LevelResult, clearLevelResult, isSkippable, loadLevelResult, saveLevelResult } from "@/lib/levelCheck";
 import {
   AVAILABLE_MODULES,
   ModuleTarget,
@@ -15,11 +17,13 @@ interface RoadmapViewProps {
   /** モジュール番号 → 完了しているか（公開中のみ） */
   doneByNo: Record<number, boolean>;
   onOpenModule: (target: ModuleTarget) => void;
+  /** 値が増えるたびにレベル診断モーダルを開く（マイページ等から呼ぶ） */
+  levelCheckSignal?: number;
 }
 
 type Filter = "all" | "available" | "incomplete";
 
-export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
+export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: RoadmapViewProps) {
   const isDone = (m: RoadmapModule) => Boolean(m.target && doneByNo[m.no]);
 
   const doneCount = AVAILABLE_MODULES.filter(isDone).length;
@@ -31,6 +35,29 @@ export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set([currentPhaseId]));
   const [drawer, setDrawer] = useState<RoadmapModule | null>(null);
+  const [levelResult, setLevelResult] = useState<LevelResult | null>(null);
+  const [levelOpen, setLevelOpen] = useState(false);
+
+  useEffect(() => {
+    setLevelResult(loadLevelResult());
+  }, []);
+
+  useEffect(() => {
+    if (levelCheckSignal > 0) setLevelOpen(true);
+  }, [levelCheckSignal]);
+
+  /** 推奨モジュールの Phase を開き、該当行までスクロールして目に入れる */
+  const reveal = (no: number) => {
+    const phase = ROADMAP_PHASES.find((p) => p.modules.some((m) => m.no === no));
+    if (!phase) return;
+    setFilter("all");
+    setExpanded((prev) => new Set(prev).add(phase.id));
+    window.setTimeout(() => {
+      document.getElementById(`module-${no}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+  };
+
+  const recommendedModule = levelResult ? AVAILABLE_MODULES.find((m) => m.no === levelResult.recommendedNo) : undefined;
 
   useEffect(() => {
     if (!drawer) return;
@@ -75,6 +102,80 @@ export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
           完全未経験から、設計防御（AppSec）・調査復旧（SOC/CSIRT）の実務水準まで。
         </p>
       </header>
+
+      {/* セキュリティレベル診断 */}
+      <div className="mt-6 rounded-lg border border-slate-200 bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="min-w-0 flex-1 space-y-0.5">
+          {levelResult ? (
+            <>
+              <p className="text-xs text-[#64748B]">セキュリティレベル診断の結果</p>
+              <p className="text-sm font-semibold text-[#0F172A]">
+                {LEVELS[levelResult.level].label}
+                <span className="ml-2 text-xs font-normal text-[#475569] tabular-nums">
+                  {levelResult.score} / {levelResult.total} 問正解
+                </span>
+              </p>
+              {levelResult.weak.length > 0 && (
+                <p className="text-xs text-[#475569] flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <span>弱点:</span>
+                  {LEVEL_QUESTIONS.filter((q) => levelResult.weak.includes(q.id)).map((q) => (
+                    <span key={q.id} className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-medium text-[#92400E]">
+                      {q.domain}
+                    </span>
+                  ))}
+                </p>
+              )}
+              {recommendedModule && (
+                <p className="text-xs text-[#475569] truncate">おすすめの開始位置：{moduleLabel(recommendedModule)}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="text-sm font-semibold text-[#0F172A]">セキュリティレベル診断（約 3 分・6 問）</p>
+              <p className="text-xs text-[#475569]">いまの理解度から、おすすめの開始位置を案内します。受講はいつでも自由です。</p>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {levelResult && recommendedModule && (
+            <button
+              type="button"
+              onClick={() => reveal(recommendedModule.no)}
+              className="h-9 px-3 rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
+            >
+              マップで位置を見る
+            </button>
+          )}
+          {levelResult && recommendedModule?.target && (
+            <button
+              type="button"
+              onClick={() => onOpenModule(recommendedModule.target as ModuleTarget)}
+              className="h-9 px-3 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+            >
+              おすすめから始める
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setLevelOpen(true)}
+            className="h-9 px-3 rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
+          >
+            {levelResult ? "診断をやり直す" : "診断を始める"}
+          </button>
+          {levelResult && (
+            <button
+              type="button"
+              onClick={() => {
+                clearLevelResult();
+                setLevelResult(null);
+              }}
+              className="h-9 px-2 text-xs text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+            >
+              結果を消す
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* 次のステップ */}
       <div className="mt-6 rounded-lg border border-slate-200 bg-[#F8FAFC] px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3">
@@ -177,7 +278,7 @@ export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
                     const completed = isDone(m);
                     const clickable = Boolean(m.target);
                     return (
-                      <li key={m.no}>
+                      <li key={m.no} id={`module-${m.no}`} className="scroll-mt-24">
                         <button
                           type="button"
                           onClick={() => (m.target ? onOpenModule(m.target) : setDrawer(m))}
@@ -202,6 +303,16 @@ export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
                               {m.standard}
                             </span>
                           </span>
+                          {levelResult && levelResult.recommendedNo === m.no && (
+                            <span className="shrink-0 rounded-full bg-[#DBEAFE] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+                              おすすめ開始
+                            </span>
+                          )}
+                          {levelResult && levelResult.recommendedNo !== m.no && clickable && !completed && isSkippable(levelResult, m.no) && (
+                            <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-[#475569]">
+                              スキップ可
+                            </span>
+                          )}
                           <span className="shrink-0 text-xs">
                             {completed ? (
                               <span className="inline-flex items-center gap-1 text-[#059669] font-medium">
@@ -228,6 +339,26 @@ export function RoadmapView({ doneByNo, onOpenModule }: RoadmapViewProps) {
       </ol>
 
       <GraduationSection />
+
+      {levelOpen && (
+        <LevelCheckModal
+          onClose={() => {
+            setLevelOpen(false);
+            const saved = loadLevelResult();
+            if (saved) reveal(saved.recommendedNo);
+          }}
+          onComplete={(r) => {
+            saveLevelResult(r);
+            setLevelResult(r);
+          }}
+          onStart={(no) => {
+            const target = AVAILABLE_MODULES.find((m) => m.no === no)?.target;
+            setLevelOpen(false);
+            reveal(no);
+            if (target) onOpenModule(target);
+          }}
+        />
+      )}
 
       {drawer && <SyllabusDrawer module={drawer} onClose={() => setDrawer(null)} />}
     </div>

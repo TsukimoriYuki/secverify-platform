@@ -27,12 +27,12 @@ const CWE_TO_CATEGORY: Record<string, SkillCategoryId> = {};
 function assign(cat: SkillCategoryId, nums: number[]) {
   for (const n of nums) CWE_TO_CATEGORY[`CWE-${n}`] = cat;
 }
-assign("authz", [639, 862, 863, 285, 287, 306, 347, 345, 384, 613, 269, 284]);
-assign("injection", [89, 78, 22, 94, 77, 74, 1321, 915, 1333, 643, 91, 611, 502]);
-assign("network", [918, 942, 319, 601, 614, 444, 346, 523]);
+assign("authz", [639, 862, 863, 285, 287, 306, 347, 345, 384, 613, 269, 284, 294, 732, 204]);
+assign("injection", [89, 78, 22, 94, 77, 74, 1321, 915, 1333, 643, 91, 611, 502, 59, 434, 1336, 943, 1236, 113, 95]);
+assign("network", [918, 942, 319, 601, 614, 444, 346, 523, 1385]);
 assign("frontend", [79, 352, 472, 1021, 1004, 1275, 80, 116]);
-assign("secrets", [798, 321, 327, 338, 916, 208, 259, 312, 311, 330]);
-assign("logic", [367, 362, 840, 770, 400, 799, 307]);
+assign("secrets", [798, 321, 327, 338, 916, 208, 259, 312, 311, 330, 329, 540, 532, 524, 209]);
+assign("logic", [367, 362, 840, 770, 400, 799, 307, 829]);
 
 export function cweCategory(cwe: string): SkillCategoryId {
   const code = cwe.match(/CWE-\d+/)?.[0] ?? cwe;

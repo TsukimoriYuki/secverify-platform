@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ProgressSnapshot,
   SKILL_CATEGORIES,
@@ -10,7 +10,8 @@ import {
   type SkillRow,
 } from "@/lib/activity";
 import type { ActivityEvent, FoundationId, PlayableStageId } from "@/types/platform";
-import type { ModuleTarget } from "@/data/roadmapData";
+import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData";
+import { LEVELS, LEVEL_QUESTIONS, type LevelResult, loadLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
   snapshot: ProgressSnapshot;
@@ -19,6 +20,11 @@ interface MyPageViewProps {
   active: boolean;
   onOpenAudit: (auditId: string) => void;
   onOpenModule: (target: ModuleTarget) => void;
+  /** 教育モジュールの完了数 / 全数 */
+  studyDone: number;
+  studyTotal: number;
+  /** レベル診断（学習マップ上のモーダル）を開く */
+  onStartLevelCheck: () => void;
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -34,13 +40,14 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
   stage: "LAB-",
   foundation: "P0-",
   incident: "INC-",
+  study: "ST-",
 };
 
 function problemId(e: ActivityEvent): string {
   return `${KIND_LABEL[e.kind]}${e.refId.toUpperCase()}`;
 }
 
-export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule }: MyPageViewProps) {
+export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule, studyDone, studyTotal, onStartLevelCheck }: MyPageViewProps) {
   if (!active) return null;
   return (
     <Inner
@@ -49,6 +56,9 @@ export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit
       maxScore={maxScore}
       onOpenAudit={onOpenAudit}
       onOpenModule={onOpenModule}
+      studyDone={studyDone}
+      studyTotal={studyTotal}
+      onStartLevelCheck={onStartLevelCheck}
     />
   );
 }
@@ -59,8 +69,15 @@ function Inner({
   maxScore,
   onOpenAudit,
   onOpenModule,
+  studyDone,
+  studyTotal,
+  onStartLevelCheck,
 }: Omit<MyPageViewProps, "active">) {
   const [limit, setLimit] = useState(20);
+  const [level, setLevel] = useState<LevelResult | null>(null);
+  useEffect(() => {
+    setLevel(loadLevelResult());
+  }, []);
   const events = useMemo(() => collectEvents(snapshot), [snapshot]);
   const streak = useMemo(() => buildStreak(events, new Date()), [events]);
   const skills = useMemo(() => buildSkills(snapshot, events), [snapshot, events]);
@@ -74,6 +91,7 @@ function Inner({
     if (e.kind === "pr-audit") onOpenAudit(e.refId);
     else if (e.kind === "stage") onOpenModule({ kind: "stage", id: e.refId as PlayableStageId });
     else if (e.kind === "foundation") onOpenModule({ kind: "foundation", id: e.refId as FoundationId });
+    else if (e.kind === "study") onOpenModule({ kind: "study", id: e.refId });
     else onOpenModule({ kind: "incident" });
   };
 
@@ -85,13 +103,20 @@ function Inner({
             <h1 className="text-xl font-semibold tracking-tight text-zinc-50">SOC マイページ</h1>
             <p className="text-xs text-zinc-500 mt-1">このブラウザに保存された実際の記録から集計しています。</p>
           </div>
-          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-3 font-mono tabular-nums">
+          <dl className="grid grid-cols-2 sm:grid-cols-5 gap-x-8 gap-y-3 font-mono tabular-nums">
             <Stat label="スコア" value={totalScore.toLocaleString()} unit={`/ ${maxScore.toLocaleString()}`} />
+            <Stat label="学習完了" value={String(studyDone)} unit={`/ ${studyTotal} 章`} />
             <Stat label="現在の連続日数" value={String(streak.current)} unit="日" />
             <Stat label="活動日数" value={String(streak.activeDays)} unit="日" />
             <Stat label="初回正答率" value={accuracy === null ? "—" : pct(accuracy)} unit={graded.length ? `${passes}/${graded.length}` : ""} />
           </dl>
         </header>
+
+        {/* セキュリティレベル */}
+        <section className="space-y-3">
+          <SectionHead title="Security Level" note="学習マップの診断（6 問）から判定" />
+          <LevelPanel level={level} onStart={onStartLevelCheck} onOpenModule={onOpenModule} />
+        </section>
 
         {/* Audit Streak */}
         <section className="space-y-3">
@@ -169,6 +194,78 @@ function Inner({
           </div>
         </section>
       </div>
+    </div>
+  );
+}
+
+function LevelPanel({
+  level,
+  onStart,
+  onOpenModule,
+}: {
+  level: LevelResult | null;
+  onStart: () => void;
+  onOpenModule: (t: ModuleTarget) => void;
+}) {
+  if (!level) {
+    return (
+      <div className="border border-white/10 rounded-md bg-sv-1 p-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-zinc-400">
+          <span className="font-mono text-zinc-500">$ level --status</span>　未診断です。6 問・約 3 分で、現在地とおすすめの開始位置が分かります。
+        </p>
+        <button
+          type="button"
+          onClick={onStart}
+          className="h-8 px-3 rounded-md border border-emerald-400/40 text-xs text-emerald-300 hover:bg-emerald-400/10 cursor-pointer"
+        >
+          診断を始める
+        </button>
+      </div>
+    );
+  }
+  const rec = ALL_MODULES.find((m) => m.no === level.recommendedNo);
+  const weak = LEVEL_QUESTIONS.filter((q) => level.weak.includes(q.id));
+  return (
+    <div className="border border-white/10 rounded-md bg-sv-1 p-4 flex flex-wrap items-start justify-between gap-4">
+      <div className="space-y-2 min-w-0">
+        <p className="font-mono tabular-nums text-sm text-zinc-50">
+          {LEVELS[level.level].label}
+          <span className="ml-3 text-xs text-zinc-500">
+            {level.score}/{level.total}
+          </span>
+        </p>
+        <p className="text-xs text-zinc-400">
+          弱点:{" "}
+          {weak.length === 0 ? (
+            <span className="text-emerald-400">なし</span>
+          ) : (
+            weak.map((q) => (
+              <span key={q.id} className="inline-block mr-1.5 px-1.5 py-0.5 rounded-sm bg-amber-400/10 text-amber-300">
+                {q.domain}
+              </span>
+            ))
+          )}
+        </p>
+        {rec?.target && (
+          <p className="text-xs text-zinc-400">
+            次の一手:{" "}
+            <button
+              type="button"
+              onClick={() => onOpenModule(rec.target as ModuleTarget)}
+              className="text-emerald-300 hover:underline cursor-pointer"
+            >
+              {moduleLabel(rec)}
+            </button>
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onStart}
+        className="h-8 px-3 rounded-md border border-white/15 text-xs text-zinc-300 hover:bg-white/[0.06] cursor-pointer"
+      >
+        再診断する
+      </button>
     </div>
   );
 }

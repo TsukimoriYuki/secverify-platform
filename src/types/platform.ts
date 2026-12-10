@@ -193,14 +193,14 @@ export interface PrAuditCase {
 }
 
 /** マイページの Audit Log / Streak / 正答率の元になる、実際に行った操作の記録 */
-export type ActivityKind = "pr-audit" | "stage" | "foundation" | "incident";
+export type ActivityKind = "pr-audit" | "stage" | "foundation" | "incident" | "study";
 
 export interface ActivityEvent {
   id: string;
   /** ISO 8601 */
   at: string;
   kind: ActivityKind;
-  /** pr-audit: 監査ID / stage: ステージID / foundation: f01〜 / incident: q1〜q3 */
+  /** pr-audit: 監査ID / stage: ステージID / foundation: f01〜 / incident: q1〜q3 / study: s00・s08〜 */
   refId: string;
   /** 表示用（CWE-xxx、基礎は "Phase 0"） */
   cweCode: string;

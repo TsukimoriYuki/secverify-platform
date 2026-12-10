@@ -9,6 +9,8 @@ import { DailyPrAuditView } from "@/components/DailyPrAuditView";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
 import { RoadmapView } from "@/components/RoadmapView";
 import { FoundationView } from "@/components/foundations/FoundationView";
+import { StudyView, StudyProgress } from "@/components/study/StudyView";
+import { STUDY_MODULES, getStudy } from "@/data/studyData";
 import {
   ActivityEvent,
   ChallengeAnswersState,
@@ -37,6 +39,8 @@ const PLAYABLE_STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
 interface PersistedState {
   introDismissed: boolean;
   foundationProgress: Partial<Record<FoundationId, FoundationProgress>>;
+  /** 教科書型モジュール（No.8〜30）の理解度チェック進捗（id は s08 など） */
+  studyProgress: Record<string, StudyProgress>;
   stageProgress: Record<PlayableStageId, StageProgress>;
   prAudits: Record<string, PrAuditState>;
   challengeAnswers: ChallengeAnswersState;
@@ -56,6 +60,7 @@ const DEFAULT_STAGE_PROGRESS: Record<PlayableStageId, StageProgress> = {
 const DEFAULT_PERSISTED_STATE: PersistedState = {
   introDismissed: false,
   foundationProgress: {},
+  studyProgress: {},
   stageProgress: DEFAULT_STAGE_PROGRESS,
   prAudits: {},
   challengeAnswers: {
@@ -104,6 +109,7 @@ function getClientSnapshot(): PersistedState {
     cachedSnapshot = {
       introDismissed: Boolean(parsed.introDismissed),
       foundationProgress: parsed.foundationProgress ?? {},
+      studyProgress: parsed.studyProgress ?? {},
       stageProgress: {
         ...DEFAULT_STAGE_PROGRESS,
         ...(parsed.stageProgress ?? {}),
@@ -202,6 +208,9 @@ export function PlatformShell() {
 
   const [auditJump, setAuditJump] = useState<{ id: string; n: number } | null>(null);
   const [openFoundation, setOpenFoundation] = useState<FoundationId | null>(null);
+  const [openStudy, setOpenStudy] = useState<string | null>(null);
+  /** マイページ等からレベル診断を開くための合図（値が変わるたびに学習マップ側でモーダルを開く） */
+  const [levelCheckSignal, setLevelCheckSignal] = useState(0);
 
   // 既定はホーム。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
   const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "home";
@@ -215,6 +224,7 @@ export function PlatformShell() {
 
   const {
     foundationProgress,
+    studyProgress,
     stageProgress,
     prAudits,
     challengeAnswers,
@@ -242,12 +252,13 @@ export function PlatformShell() {
       const t = m.target;
       if (!t) continue;
       if (t.kind === "foundation") out[m.no] = Boolean(foundationProgress[t.id]?.passed);
+      else if (t.kind === "study") out[m.no] = Boolean(studyProgress[t.id]?.passed);
       else if (t.kind === "stage") out[m.no] = Boolean(stageProgress[t.id]?.patched);
       else if (t.kind === "pr-audit") out[m.no] = prAuditCompletedCount === PR_AUDIT_CASES.length;
       else out[m.no] = challengeSolvedCount === 3;
     }
     return out;
-  }, [foundationProgress, stageProgress, prAuditCompletedCount, challengeSolvedCount]);
+  }, [foundationProgress, studyProgress, stageProgress, prAuditCompletedCount, challengeSolvedCount]);
 
   const mapCompletedCount = AVAILABLE_MODULES.filter((m) => doneByNo[m.no]).length;
 
@@ -453,12 +464,38 @@ export function PlatformShell() {
     });
   };
 
+  const handleSubmitStudy = (id: string, correct: boolean) => {
+    updatePersistedState((prev) => {
+      const cur = prev.studyProgress[id];
+      if (cur?.passed) return prev;
+      const sdef = getStudy(id);
+      return {
+        ...prev,
+        activityLog: correct
+          ? withEvent(prev, {
+              kind: "study",
+              refId: id,
+              cweCode: "Study",
+              title: `学習 ${String(sdef.no).padStart(2, "0")}. ${sdef.title}`,
+              result: "PASS",
+            })
+          : prev.activityLog,
+        studyProgress: { ...prev.studyProgress, [id]: { passed: correct, attempts: (cur?.attempts ?? 0) + 1 } },
+      };
+    });
+  };
+
   const goTop = () => window.scrollTo({ top: 0 });
 
   const handleOpenModule = (target: ModuleTarget) => {
     if (target.kind === "foundation") {
       setActiveTab("map");
+      setOpenStudy(null);
       setOpenFoundation(target.id);
+    } else if (target.kind === "study") {
+      setActiveTab("map");
+      setOpenFoundation(null);
+      setOpenStudy(target.id);
     } else if (target.kind === "stage") {
       setSelectedStageId(target.id);
       setActiveTab("learn");
@@ -472,13 +509,41 @@ export function PlatformShell() {
 
   const handleBackToMap = () => {
     setOpenFoundation(null);
+    setOpenStudy(null);
     setActiveTab("map");
     goTop();
   };
 
+  const handleStartLevelCheck = () => {
+    setOpenFoundation(null);
+    setOpenStudy(null);
+    setLevelCheckSignal((n) => n + 1);
+    setActiveTab("map");
+    window.scrollTo({ top: 0 });
+  };
+
   const handleSelectTab = (tab: ViewTab) => {
-    if (tab === "map") setOpenFoundation(null);
+    if (tab === "map") {
+      setOpenFoundation(null);
+      setOpenStudy(null);
+    }
     setActiveTab(tab);
+  };
+
+  const studyNext = (id: string): { label: string; run: () => void } => {
+    if (id === "s00") {
+      const f1 = FOUNDATION_DEFS[0];
+      return { label: `次へ：${String(f1.no).padStart(2, "0")}. ${f1.title}`, run: () => handleOpenModule({ kind: "foundation", id: f1.id }) };
+    }
+    const idx = STUDY_MODULES.findIndex((d) => d.id === id);
+    const nextDef = STUDY_MODULES[idx + 1];
+    if (nextDef) {
+      return {
+        label: `次へ：${String(nextDef.no).padStart(2, "0")}. ${nextDef.title}`,
+        run: () => handleOpenModule({ kind: "study", id: nextDef.id }),
+      };
+    }
+    return { label: "学習マップへ", run: handleBackToMap };
   };
 
   const foundationNext = (id: FoundationId): { label: string; run: () => void } => {
@@ -666,6 +731,7 @@ export function PlatformShell() {
     cachedSnapshot = DEFAULT_PERSISTED_STATE;
     setActiveTab(null);
     setOpenFoundation(null);
+    setOpenStudy(null);
     setSelectedStageId(null);
     setResetKey((k) => k + 1);
     emitChange();
@@ -711,11 +777,23 @@ export function PlatformShell() {
               goTop();
             }}
             onOpenModule={handleOpenModule}
+            studyDone={STUDY_MODULES.filter((m) => studyProgress[m.id]?.passed).length}
+            studyTotal={STUDY_MODULES.length}
+            onStartLevelCheck={handleStartLevelCheck}
           />
         </div>
 
         <div className={activeTab === "map" ? "block" : "hidden"}>
-          {openFoundation ? (
+          {openStudy ? (
+            <StudyView
+              key={`s-${openStudy}-${resetKey}`}
+              def={getStudy(openStudy)}
+              progress={studyProgress[openStudy]}
+              onBackToMap={handleBackToMap}
+              onSubmit={(correct) => handleSubmitStudy(openStudy, correct)}
+              next={studyNext(openStudy)}
+            />
+          ) : openFoundation ? (
             <FoundationView
               key={`f-${openFoundation}-${resetKey}`}
               def={getFoundation(openFoundation)}
@@ -726,7 +804,7 @@ export function PlatformShell() {
               next={foundationNext(openFoundation)}
             />
           ) : (
-            <RoadmapView key={`map-${resetKey}`} doneByNo={doneByNo} onOpenModule={handleOpenModule} />
+            <RoadmapView key={`map-${resetKey}`} doneByNo={doneByNo} onOpenModule={handleOpenModule} levelCheckSignal={levelCheckSignal} />
           )}
         </div>
 
