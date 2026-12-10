@@ -225,11 +225,12 @@ async function handle(req, ctx) {
   const decoded = ctx.jwt.decode(token);
   if (!decoded) return ctx.json(401, { error: "invalid token" });
   const user = decoded.payload;
+  const path = req.path.split("?")[0];
 
-  if (req.path === "/api/me") {
+  if (req.method === "GET" && path === "/api/me") {
     return ctx.json(200, { sub: user.sub, role: user.role });
   }
-  if (req.path === "/api/admin/panel") {
+  if (req.method === "GET" && path === "/api/admin/panel") {
     if (user.role !== "admin") return ctx.json(403, { error: "admin only" });
     return ctx.json(200, { panel: "管理パネル", flag: "FLAG{jwt-signature-not-verified}" });
   }
@@ -306,10 +307,12 @@ async function handle(req, ctx) {
     return ctx.json(401, { error: "invalid token" });
   }
 
-  if (req.path === "/api/me") {
+  // クエリ文字列を除いたパスと、HTTP メソッドの両方を明示的に確認する
+  const path = req.path.split("?")[0];
+  if (req.method === "GET" && path === "/api/me") {
     return ctx.json(200, { sub: user.sub, role: user.role });
   }
-  if (req.path === "/api/admin/panel") {
+  if (req.method === "GET" && path === "/api/admin/panel") {
     if (user.role !== "admin") return ctx.json(403, { error: "admin only" });
     return ctx.json(200, { panel: "管理パネル", flag: "FLAG{jwt-signature-not-verified}" });
   }
@@ -427,7 +430,7 @@ async function handle(req, ctx) {
   patchHints: [
     "「確認してから更新」を 2 つの await に分けると、その間に他のリクエストが割り込みます。確認と更新を 1 回の操作にまとめましょう。",
     "ctx.db.coupons.claim(code) は「used が false のときだけ true にして、成功なら true を返す」不可分な操作です（SQL の UPDATE … WHERE used = false に相当）。",
-    "claim が false を返したら 409 を返して終了し、true のときだけ addBalance で残高を加算します。",
+    "claim が false を返したら 409 を返して終了し、true のときだけ addBalance で残高を加算します。Set や変数のフラグによるアプリ内ロックは、複数インスタンス構成ではプロセス間で共有されず破られるため使えません。排他は DB 側のアトミック更新（claim 相当）が必須です。",
   ],
   solution: `async function handle(req, ctx) {
   if (req.method !== "POST" || req.path !== "/api/coupons/redeem") return ctx.json(404, { error: "not found" });
@@ -449,7 +452,7 @@ async function handle(req, ctx) {
 }
 `,
   patchExplain:
-    "競合状態の対策は、確認と更新を 1 つの不可分な操作にすることです。DB なら UPDATE … WHERE used = false の影響行数で勝者を決める、ユニーク制約を使う、トランザクション分離レベルや行ロック（SELECT … FOR UPDATE）を使う、冪等キーで二重処理を防ぐ、といった方法があります。アプリ側の if 文だけで守ろうとしないのが原則です。",
+    "競合状態の対策は、確認と更新を 1 つの不可分な操作にすることです。DB なら UPDATE … WHERE used = false の影響行数で勝者を決める、ユニーク制約を使う、トランザクション分離レベルや行ロック（SELECT … FOR UPDATE）を使う、冪等キーで二重処理を防ぐ、といった方法があります。アプリ側の if 文だけで守ろうとしないのが原則です。なお、アプリ内メモリのロック（Set や変数のフラグなど）で守る方法は、サーバーが複数インスタンス（複数プロセス・複数コンテナ）で動くとロックが共有されず、別インスタンスに届いた同時リクエストに破られます。排他は必ず DB 側のアトミックな条件付き更新（この演習では ctx.db.coupons.claim() が相当）で行ってください。",
 };
 
 export const BURP_SCENARIOS: BurpScenario[] = [IDOR, JWT, RACE];

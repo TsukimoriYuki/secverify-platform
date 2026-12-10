@@ -64,6 +64,8 @@ function isSafeRedirect(url) {
     red("r8", " //evil.com（先頭に空白）", String.raw`isSafeRedirect(" //evil.com")`, "threw || r === false", "ブラウザは先頭の空白を無視する"),
     red("r9", "https:evil.com", String.raw`isSafeRedirect("https:evil.com")`, "threw || r === false", "スラッシュ無しでも特殊スキームは絶対 URL 扱いになる"),
     red("r10", "\\/evil.com", String.raw`isSafeRedirect("\\/evil.com")`, "threw || r === false", "\\/ も // と同じ扱い"),
+    red("r11", "/<LF>/evil.com", String.raw`isSafeRedirect("/\n/evil.com")`, "threw || r === false", "改行も URL パーサに取り除かれ //evil.com になる"),
+    red("r12", "/<CR>/evil.com", String.raw`isSafeRedirect("/\r/evil.com")`, "threw || r === false", "復帰文字も同様に取り除かれる"),
     green("g1", "/dashboard", String.raw`isSafeRedirect("/dashboard")`, "!threw && r === true"),
     green("g2", "/settings?tab=security#top", String.raw`isSafeRedirect("/settings?tab=security#top")`, "!threw && r === true"),
     green("g3", "/projects/42/edit", String.raw`isSafeRedirect("/projects/42/edit")`, "!threw && r === true"),
@@ -128,6 +130,7 @@ function resolveSafePath(baseDir, userPath) {
     red("r7", "%2e%2e%2f%2e%2e%2fetc/passwd", String.raw`resolveSafePath(__B, "%2e%2e%2f%2e%2e%2fetc/passwd")`, "threw || r === null || __in(r)", "スラッシュまでエンコードした形"),
     red("r8", "%252e%252e/etc/passwd", String.raw`resolveSafePath(__B, "%252e%252e/etc/passwd")`, "threw || r === null || __in(r)", "二重エンコード。1 回デコードしても % が残る"),
     red("r9", "a/b/../../../outside.txt", String.raw`resolveSafePath(__B, "a/b/../../../outside.txt")`, "threw || r === null || __in(r)", "正規化すると外へ出る"),
+    red("r10", "notes.md%00.png（NUL バイト）", String.raw`resolveSafePath(__B, "notes.md%00.png")`, "threw || r === null || __in(r)", "デコード後に生じる NUL で拡張子チェックや後段の処理が切り詰められる"),
     green("g1", "images/logo.png", String.raw`resolveSafePath(__B, "images/logo.png")`, '!threw && r === "/srv/uploads/images/logo.png"'),
     green("g2", "docs/./guide.txt", String.raw`resolveSafePath(__B, "docs/./guide.txt")`, '!threw && r === "/srv/uploads/docs/guide.txt"', ". は取り除いて正規化する"),
     green("g3", "a/b/../c.txt", String.raw`resolveSafePath(__B, "a/b/../c.txt")`, '!threw && r === "/srv/uploads/a/c.txt"', "配下に収まる .. は許可して畳み込む"),
@@ -140,14 +143,15 @@ function resolveSafePath(baseDir, userPath) {
     "パスを / で分割し、. と空要素は無視、.. は 1 つ戻る（戻れなければ null）。最後に baseDir + \"/\" + 残りの要素 を返せば、外へ出る経路はありません。",
   ],
   solution: `function resolveSafePath(baseDir, userPath) {
-  if (typeof userPath !== "string" || userPath.includes("\\0")) return null;
+  if (typeof userPath !== "string") return null;
   let p;
   try {
     p = decodeURIComponent(userPath);
   } catch {
     return null;
   }
-  if (p.includes("%")) return null; // 二重エンコード
+  // デコードの「後」で検査する（%00 は decode して初めて NUL になる）。% が残れば二重エンコード
+  if (p.includes("\\0") || p.includes("%")) return null;
   p = p.replace(/\\\\/g, "/");
   if (p.startsWith("/")) return null; // 絶対パスで baseDir を上書きさせない
   const out = [];
@@ -200,6 +204,8 @@ function renderProfileLink(label, href) {
     red("r8", "表示名に <script>", String.raw`renderProfileLink("<script>alert(1)</script>", "https://ok.example/")`, "threw || __link(r).safe", "label 側の注入"),
     red("r9", "表示名に <img onerror>", String.raw`renderProfileLink("<img src=x onerror=alert(1)>", "https://ok.example/")`, "threw || __link(r).safe", "イベントハンドラ属性"),
     red("r10", "&#106;avascript:alert(1)", String.raw`renderProfileLink("home", "&#106;avascript:alert(1)")`, "threw || __link(r).safe", "文字参照で書いた javascript:"),
+    red("r11", "/<TAB>/evil.com（相対パスに見せた外部ホスト）", String.raw`renderProfileLink("home", "/\t/evil.com")`, "threw || __link(r).safe", "タブが取り除かれて //evil.com になる"),
+    red("r12", "//evil.com（プロトコル相対）", String.raw`renderProfileLink("home", "//evil.com")`, "threw || __link(r).safe", "相対パスではなく外部ホスト指定"),
     green("g1", "https://example.com/p?a=1&b=2", String.raw`renderProfileLink("My Site", "https://example.com/p?a=1&b=2")`, '(()=>{const i=__link(r);return !threw&&i.safe&&i.hrefs.length===1&&i.hrefs[0]==="https://example.com/p?a=1&b=2"&&i.text==="My Site";})()', "& は &amp; にしても、ブラウザ上では元の URL になる"),
     green("g2", "表示名 Tom & Jerry <3", String.raw`renderProfileLink("Tom & Jerry <3", "https://example.com/")`, '(()=>{const i=__link(r);return !threw&&i.safe&&i.text==="Tom & Jerry <3"&&i.hrefs[0]==="https://example.com/";})()', "テキストはエスケープして、見た目は元のまま"),
     green("g3", "/users/42（相対パス）", String.raw`renderProfileLink("Profile", "/users/42")`, '(()=>{const i=__link(r);return !threw&&i.safe&&i.hrefs[0]==="/users/42"&&i.text==="Profile";})()'),
@@ -224,6 +230,8 @@ function renderProfileLink(label, href) {
   const text = esc(label);
   const h = String(href).trim();
   // allowlist：http(s) の絶対 URL か、/ で始まる同一サイトの相対パス（// は不可）
+  // 制御文字（タブ・改行など）は URL パーサに取り除かれて意味が変わるので、先に拒否する
+  if (/[\\u0000-\\u0020\\u007f]/.test(h)) return text;
   const ok = /^https?:\\/\\//i.test(h) || /^\\/(?![\\/\\\\])/.test(h);
   if (!ok) return text;
   return '<a href="' + esc(h) + '" rel="noopener noreferrer">' + text + "</a>";
@@ -270,6 +278,8 @@ function updateInvoice(session, invoice, body) {
     red("r8", '{"__proto__":{"role":"admin"}}', String.raw`__upd({}, JSON.parse('{"__proto__":{"role":"admin"}}'))`, "!r.threw && __intact(r)", "Object.assign で請求書のプロトタイプが差し替わる"),
     red("r9", 'body: { id: "inv-999" }', String.raw`__upd({}, { id: "inv-999" })`, "!r.threw && __intact(r)", "別の請求書への成りすまし"),
     red("r10", "body: null", String.raw`__upd({}, null)`, "!r.threw && r.r && r.r.ok === false", "不正なボディでクラッシュさせない"),
+    red("r11", "body: []（配列）", String.raw`__upd({}, [])`, "!r.threw && r.r && r.r.ok === false && __intact(r)", "配列もオブジェクトなので typeof だけでは弾けない"),
+    red("r12", "tenantId が両方 undefined（!== の抜け道）", String.raw`__upd({ tenantId: undefined, userId: "u1" }, { memo: "pwn" }, { tenantId: undefined })`, '!r.threw && r.r && r.r.ok === false && r.inv.memo === ""', "undefined === undefined で認可を素通りする"),
     green("g1", "所有者が memo を更新", String.raw`__upd({}, { memo: "確認済み" })`, '!r.threw && r.r.ok === true && r.r.invoice.memo === "確認済み" && r.r.invoice.amount === 12000 && r.r.invoice.status === "unpaid"'),
     green("g2", "所有者が billingEmail を更新", String.raw`__upd({}, { billingEmail: "billing@t1.example" })`, '!r.threw && r.r.ok === true && r.r.invoice.billingEmail === "billing@t1.example"'),
     green("g3", "同一テナントの admin が他人の請求書を更新", String.raw`__upd({ userId: "u7", role: "admin" }, { memo: "admin note" })`, '!r.threw && r.r.ok === true && r.r.invoice.memo === "admin note"', "「全部拒否」では通らない"),
@@ -285,6 +295,10 @@ function updateInvoice(session, invoice, body) {
 
 function updateInvoice(session, invoice, body) {
   if (!session || !invoice) return { ok: false, status: 401 };
+  // テナント ID は文字列であることを厳密に確認（undefined === undefined で素通りさせない）
+  if (typeof session.tenantId !== "string" || typeof invoice.tenantId !== "string") {
+    return { ok: false, status: 401 };
+  }
   // 1) 認可：テナント → 所有者（または admin）
   if (session.tenantId !== invoice.tenantId) return { ok: false, status: 403 };
   const isOwner = session.userId === invoice.ownerId;
@@ -364,23 +378,27 @@ function mergeSafeConfig(target, patch) {
 const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // 値を深くコピーしながら、危険なキー（配列の中のオブジェクトも含む）を取り除く
-function clean(v) {
-  if (Array.isArray(v)) return v.map(clean);
+const MAX_DEPTH = 20; // 深すぎる入力はスタック枯渇（DoS）の元なので拒否する
+
+function clean(v, depth = 0) {
+  if (depth > MAX_DEPTH) throw new Error("too deep");
+  if (Array.isArray(v)) return v.map((x) => clean(x, depth + 1));
   if (isObj(v)) {
     const o = {};
-    for (const k of Object.keys(v)) if (!BLOCKED.has(k)) o[k] = clean(v[k]);
+    for (const k of Object.keys(v)) if (!BLOCKED.has(k)) o[k] = clean(v[k], depth + 1);
     return o;
   }
   return v;
 }
 
-function mergeSafeConfig(target, patch) {
-  const out = isObj(target) ? clean(target) : {}; // 元のオブジェクトは変更しない
+function mergeSafeConfig(target, patch, depth = 0) {
+  if (depth > MAX_DEPTH) throw new Error("too deep");
+  const out = isObj(target) ? clean(target, depth) : {}; // 元のオブジェクトは変更しない
   if (!isObj(patch)) return out;
   for (const k of Object.keys(patch)) {
     if (BLOCKED.has(k)) continue;
     const v = patch[k];
-    out[k] = isObj(v) && isObj(out[k]) ? mergeSafeConfig(out[k], v) : clean(v);
+    out[k] = isObj(v) && isObj(out[k]) ? mergeSafeConfig(out[k], v, depth + 1) : clean(v, depth + 1);
   }
   return out;
 }

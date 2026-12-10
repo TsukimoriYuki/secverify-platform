@@ -3,7 +3,7 @@
  * サーバーとは一切通信しない。「ハンドラのコード」と「リクエスト」を使い捨ての Blob Worker に渡し、
  * その場でレスポンスを組み立てて返す。eval / new Function は使わない（本番 CSP に 'unsafe-eval' は無い）。
  */
-import { buildPrelude, runRawWorker, type SandboxStatus } from "@/lib/sandboxRunner";
+import { assembleScript, runRawWorker, type SandboxStatus } from "@/lib/sandboxRunner";
 
 export interface HttpRequest {
   method: string;
@@ -100,8 +100,10 @@ function __makeDb(state){
     }
   };
 }
-;(function(){
-  if(typeof handle!=="function"){__post({type:"fatal",message:"関数 handle(req, ctx) が定義されていません"});return;}
+let __used=false;
+const __runner=function(){
+  if(__used)return;__used=true;
+  if(typeof handle!=="function"){__send({type:"fatal",message:"関数 handle(req, ctx) が定義されていません"});return;}
   self.onmessage=async function(ev){
     const inp=ev.data;const state=inp.state||{};const db=__makeDb(state);
     const run=async function(r){
@@ -121,16 +123,16 @@ function __makeDb(state){
     let responses;
     if(inp.mode==="race"){responses=await Promise.all(inp.requests.map(run));}
     else{responses=[];for(const r of inp.requests)responses.push(await run(r));}
-    __post({type:"burp",responses:responses,state:state});
-    __post({type:"done"});
+    try{__send({type:"burp",responses:__clone(responses),state:__clone(state)});}catch(e){__send({type:"fatal",message:"レスポンスを送信できませんでした"});return;}
+    __send({type:"done"});
   };
-})();
+};
 `;
 
-/** Worker 全文（1 行目 = 通信遮断 + ライブラリ、2 行目以降 = ユーザーのハンドラ、その後ろ = ランタイム） */
-export function buildBurpScript(handlerCode: string): string {
+/** Worker 全文（1 行目 = 硬化 + ライブラリ + ランタイムをクロージャ内に隔離、2 行目以降 = ユーザーのハンドラ） */
+export function buildBurpScript(handlerCode: string, token: string): string {
   const lib = JWT_LIB_SRC.replace(/\n/g, " ");
-  return `${buildPrelude()}${lib}\n${handlerCode}\n${BURP_RUNTIME}`;
+  return assembleScript({ token, lockObjectProto: false, body: lib + " " + BURP_RUNTIME, userCode: handlerCode });
 }
 
 export async function runHandler(opts: {
@@ -139,7 +141,7 @@ export async function runHandler(opts: {
   requests: HttpRequest[];
   mode: BurpMode;
 }): Promise<BurpRunResult> {
-  const raw = await runRawWorker(buildBurpScript(opts.handlerCode), {
+  const raw = await runRawWorker((token) => buildBurpScript(opts.handlerCode, token), {
     input: { state: opts.state, requests: opts.requests, mode: opts.mode },
   });
   const msg = raw.messages.find((m) => (m as { type?: string })?.type === "burp") as

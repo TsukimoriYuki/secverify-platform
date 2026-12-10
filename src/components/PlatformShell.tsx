@@ -245,6 +245,9 @@ export function PlatformShell() {
 
   // 既定はホーム。ディープリンク（?stage= / ?audit= / ?tab=）のときは該当画面を直接開く
   const activeTab: ViewTab = tabOverride ?? deepLink.tab ?? "home";
+  // PR Audit（約 459KB のデータ込み）は初回に開くまでマウントしない。開いた後は状態を保つため mounted のまま隠す
+  const [prAuditVisited, setPrAuditVisited] = useState(false);
+  if (activeTab === "pr-audit" && !prAuditVisited) setPrAuditVisited(true);
   const selectedStageId = stageOverride ?? deepLink.stageId ?? "0-1";
 
   const state = useSyncExternalStore(
@@ -921,17 +924,19 @@ export function PlatformShell() {
           />
         </div>
 
-        <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
-          <DailyPrAuditView
-            key={`pr-${resetKey}`}
-            initialAuditId={deepLink.auditId}
-            jumpRequest={auditJump}
-            onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
-            prAudits={prAudits}
-            onUpdatePrAudit={handleUpdatePrAudit}
-            onCompletePrAudit={handleCompletePrAudit}
-          />
-        </div>
+        {(prAuditVisited || activeTab === "pr-audit") && (
+          <div className={activeTab === "pr-audit" ? "block" : "hidden"}>
+            <DailyPrAuditView
+              key={`pr-${resetKey}`}
+              initialAuditId={deepLink.auditId}
+              jumpRequest={auditJump}
+              onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
+              prAudits={prAudits}
+              onUpdatePrAudit={handleUpdatePrAudit}
+              onCompletePrAudit={handleCompletePrAudit}
+            />
+          </div>
+        )}
 
         {activeTab === "sandbox" && (
           <SandboxHub onPass={handleLabPass} onOpenStudy={(id) => handleOpenModule({ kind: "study", id })} />
