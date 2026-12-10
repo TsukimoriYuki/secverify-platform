@@ -311,6 +311,7 @@ const sample = {
   secverify_recon_v1: { reconMasterUnlocked: true, ctf: { q1: true, q2: false, q3: false } },
   secverify_real_lab_v1: { solved: { m1: true, m2: false, m3: true, m4: false } },
   secverify_sql_lab_v1: { solved: { m1: true, m2: true, m3: false, m4: false, m5: false } },
+  secverify_cli_lab_v1: { solved: { m1: true, m2: false, m3: true, m4: false, m5: false } },
 };
 for (const [k, v] of Object.entries(sample)) store.set(k, JSON.stringify(v));
 const exp = PB.buildBackup(new Date(2026, 11, 11));
@@ -345,6 +346,10 @@ const rejects = [
   ["SQLite ラボ: 型違反", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"m1":"yes","m2":true,"m3":true,"m4":true,"m5":true}}}}`],
   ["SQLite ラボ: 項目不足", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"m1":true}}}}`],
   ["SQLite ラボ: __proto__ 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"__proto__":{"m1":true},"m1":true,"m2":true,"m3":true,"m4":true,"m5":true}}}}`],
+  ["CLI ラボ: 未知のミッション", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_cli_lab_v1":{"solved":{"m1":true,"m2":true,"m3":true,"m4":true,"m5":true,"m9":true}}}}`],
+  ["CLI ラボ: 型違反", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_cli_lab_v1":{"solved":{"m1":1,"m2":true,"m3":true,"m4":true,"m5":true}}}}`],
+  ["CLI ラボ: 項目不足", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_cli_lab_v1":{"solved":{"m1":true}}}}`],
+  ["CLI ラボ: __proto__ 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_cli_lab_v1":{"solved":{"constructor":{"m1":true},"m1":true,"m2":true,"m3":true,"m4":true,"m5":true}}}}`],
 ];
 const before = JSON.stringify([...store.entries()]);
 for (const [name, payload] of rejects) {
@@ -690,6 +695,143 @@ console.log("\nSQLite Wasm ラボ（/sql-lab）:");
   lab.close();
   console.log("  wasm セルフホスト一致・CSP は /* に wasm-unsafe-eval / unsafe-eval なし、/sql-lab 系 3 パスのみ ! 解除→ 1 本・wasm-unsafe-eval あり・unsafe-eval なし");
   console.log("  実 SQLite で M1〜M5 が成立（M4 は PIN を 1 桁ずつ復元）・防御モードは 0 件に無力化・誤クリア判定なし・実エラー返却・DB 初期化 OK");
+}
+
+
+// ---- Linux CLI フォレンジック実験室（/cli-lab）: 模擬シェルのパイプ連携・全ミッションの証跡導出・安全性・CSP 非緩和 ----
+console.log("\nLinux CLI 実験室（/cli-lab）:");
+{
+  const CE = await import(SRC + "lib/cliLabEngine.ts");
+  const CF = await import(SRC + "data/cliLabFs.ts");
+  const A = CF.ANSWERS;
+  const walkSrc = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkSrc(path.join(d, e.name)) : [path.join(d, e.name)]));
+  const newSh = () => CE.createShell(CF.buildFs());
+  const sh = newSh();
+  const out = (line, s = sh) => CE.runLine(s, line).lines.filter((l) => l.kind === "out").map((l) => l.text).join("\n");
+  const errs = (line, s = sh) => CE.runLine(s, line).lines.filter((l) => l.kind === "err").map((l) => l.text).join("\n");
+  const expectEq = (name, got, want) => {
+    if (got !== want) fail(`CLI: ${name}: 期待 ${JSON.stringify(want)} / 実際 ${JSON.stringify(got)}`);
+  };
+
+  // 0) 仮想 FS の規模・主要ファイルの存在
+  const vfs = CF.buildFs();
+  for (const p of ["/var/log/nginx/access.log", "/var/log/auth.log", "/etc/crontab", "/etc/cron.d/sys-health", "/opt/webapp/.env", "/opt/webapp/routes/upload.js", "/var/www/html/uploads/.cache.php", "/home/deploy/.bash_history", "/tmp/.exfil_manifest.json", "/proc/net/connections", "/home/analyst/README.txt"])
+    if (!vfs.has(p)) fail("仮想 FS にファイルがありません: " + p);
+  const logLines = vfs.get("/var/log/nginx/access.log").content.split("\n").filter(Boolean).length;
+  if (logLines < 80 || logLines > 120) fail(`access.log の行数が 80〜120 の範囲外: ${logLines}`);
+  if (CF.buildFs().get("/var/log/nginx/access.log").content !== vfs.get("/var/log/nginx/access.log").content) fail("仮想 FS の生成が決定的ではありません");
+
+  // 1) ナビ・閲覧
+  expectEq("pwd", out("pwd"), "/home/analyst");
+  out("cd /var/www/html/uploads");
+  expectEq("cd → pwd", out("pwd"), "/var/www/html/uploads");
+  if (out("ls").includes(".cache.php")) fail("ls が隠しファイルを表示しています");
+  if (!out("ls -la").includes(".cache.php")) fail("ls -la が隠しファイルを表示しません");
+  if (!out("ls -a").includes(".cache.php")) fail("ls -a が隠しファイルを表示しません");
+  out("cd ~");
+  expectEq("cd ~", out("pwd"), "/home/analyst");
+  if (!errs("cd /nonexistent").includes("No such file")) fail("cd の存在しないパスのエラーがありません");
+  if (!errs("cat /etc/shadow").includes("Permission denied")) fail("restricted ファイルが読めてしまいます");
+  if (!errs("ls /root").includes("Permission denied")) fail("restricted ディレクトリが読めてしまいます");
+  expectEq("head -n", out("head -n 2 /etc/passwd").split("\n").length, 2);
+  expectEq("tail -n", out("tail -n 1 /etc/passwd"), "analyst:x:1003:1003:SOC Analyst,,,:/home/analyst:/bin/bash");
+  expectEq("wc -l", out("wc -l /var/log/nginx/access.log"), `${logLines} /var/log/nginx/access.log`);
+  if (!out("file /var/www/html/uploads/.cache.php").includes("PHP script")) fail("file が PHP を判定しません");
+  expectEq("find -name", out('find / -name ".*php" 2>/dev/null'), A.backdoorPath);
+  expectEq("find 隠しファイル -type f（uploads）", out("find /var/www/html/uploads -type f -name '.*'").split("\n").sort().join(","), "/var/www/html/uploads/.cache.php,/var/www/html/uploads/.gitkeep");
+  if (!out("cat /etc/cron.d/*").includes("sys-health")) fail("グロブ（cat /etc/cron.d/*）が展開されません");
+
+  // 2) クォートとパイプ
+  expectEq("クォート付き grep -c", out('grep -c "Failed password" /var/log/auth.log'), "40");
+  expectEq("grep -E", out("grep -cE 'Failed|Accepted' /var/log/auth.log"), "42");
+  expectEq("grep -v -c", out("grep -vc Failed /var/log/auth.log"), String(vfs.get("/var/log/auth.log").content.split("\n").filter(Boolean).length - 40));
+  expectEq("grep -i", out("grep -ic ACCEPTED /var/log/auth.log"), "2");
+  if (!out("grep -n Accepted /var/log/auth.log").match(/^\d+:/m)) fail("grep -n の行番号がありません");
+  expectEq("パイプ cat|grep|wc", out("cat /var/log/auth.log | grep Failed | wc -l"), "40");
+  const top = out("awk '{print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -nr").split("\n");
+  if (!/^\s*32 198\.51\.100\.23$/.test(top[0])) fail("IP 別集計の先頭がスキャナ（デコイ）になっていません: " + top[0]);
+  if (!top.some((l) => l.trim().endsWith(A.attackerIp))) fail("IP 別集計に攻撃者が出ません");
+  expectEq("cut -d -f", out("grep Failed /var/log/auth.log | cut -d' ' -f1 | sort -u"), "Dec");
+  expectEq("sort -u / uniq -c", out("cut -d' ' -f6 /var/log/auth.log | sort | uniq -c | sort -nr | head -n 1").trim(), "40 Failed");
+  expectEq("awk 条件", out("awk '$9==401 {print $1}' /var/log/nginx/access.log | sort -u"), "198.51.100.23");
+  expectEq("awk 連想配列", out("awk '{c[$1]++} END{for(k in c) print c[k], k}' /var/log/nginx/access.log | sort -nr | head -n 1"), "32 198.51.100.23");
+  expectEq("echo | base64 | base64 -d", out("echo hello | base64 | base64 -d"), "hello");
+  if (!errs("echo '!!!' | base64 -d").includes("invalid input")) fail("base64 -d の不正入力エラーがありません");
+  if (!out("strings /var/www/html/uploads/avatar_1024.png").includes("IHDR")) fail("strings が動きません");
+  if (CE.runLine(sh, "grep -c nothing-here /etc/passwd | wc -l").lines[0].text !== "1") fail("パイプの段（grep -c | wc -l）の結果が不正");
+
+  // 3) ミッション 1〜5 の証跡が、実際のコマンド出力から導出できる
+  const accepted = out("grep Accepted /var/log/auth.log | awk '{print $11}'").split("\n");
+  if (!accepted.includes(A.attackerIp)) fail("M1: auth.log の Accepted から攻撃者の IP が導出できません");
+  if (!out(`grep ${A.attackerIp} /var/log/nginx/access.log | grep -c "POST /api/upload"`).match(/^1$/)) fail("M1: access.log で、攻撃者のアップロードが確認できません");
+  if (!CE.judgeAnswer("m1", A.attackerIp).ok) fail("M1: 正解が通りません");
+  for (const wrong of ["198.51.100.23", "192.0.2.45", "10.0.0.8", ""]) if (CE.judgeAnswer("m1", wrong).ok) fail("M1: 誤答が通っています: " + wrong);
+  const bd = out('find /var/www -name "*.php"').split("\n").filter((p) => p.includes("/uploads/"));
+  expectEq("M2: uploads の PHP", bd.join(","), A.backdoorPath);
+  if (!out(`cat ${A.backdoorPath}`).includes("system(")) fail("M2: WebShell の中身に system() がありません");
+  if (!CE.judgeAnswer("m2", A.backdoorPath).ok || CE.judgeAnswer("m2", "/var/www/html/uploads").ok || CE.judgeAnswer("m2", "/var/www/html/index.php").ok) fail("M2: 判定が不正");
+  const dec = out("cat /etc/cron.d/sys-health | grep base64 | awk '{print $8}' | base64 -d");
+  if (!dec.includes(A.c2Domain) || !dec.includes(A.c2Token)) fail("M3: Base64 のデコード結果から C2 が導出できません: " + dec);
+  const viaHist = out("grep tee /home/deploy/.bash_history | awk '{print $9}' | base64 -d");
+  if (!viaHist.includes(A.c2Domain)) fail("M3: .bash_history 経由でも導出できるはず");
+  for (const ok of [A.c2Domain, A.c2Token, "https://" + A.c2Domain + ":8443/b/x", A.c2Domain.toUpperCase()]) if (!CE.judgeAnswer("m3", ok).ok) fail("M3: 正解が通りません: " + ok);
+  for (const wrong of ["evil-sync.example", "example.com", "8443"]) if (CE.judgeAnswer("m3", wrong).ok) fail("M3: 誤答が通っています: " + wrong);
+  expectEq("M4: jq 合計", out("jq '[.exfil[].records] | add' /tmp/.exfil_manifest.json"), String(A.exfilTotal));
+  expectEq("M4: jq select", out("jq -r '.exfil[] | select(.sensitivity==\"critical\") | .target_id' /tmp/.exfil_manifest.json"), A.exfilCriticalId);
+  expectEq("M4: jq length", out("jq '.exfil | length' /tmp/.exfil_manifest.json"), "3");
+  expectEq("M4: jq 整形（先頭）", out("jq . /tmp/.exfil_manifest.json").split("\n")[0], "{");
+  expectEq("M4: jq -c map", out("jq -c '[.exfil[] | .table]' /tmp/.exfil_manifest.json"), '["users","orders","api_keys"]');
+  if (!errs("echo notjson | jq .").includes("jq: error")) fail("M4: jq の不正 JSON エラーがありません");
+  if (!out("grep -c records /tmp/.exfil_manifest.json").match(/^3$/)) fail("M4: grep でも件数行が数えられるはず");
+  for (const ok of [String(A.exfilTotal), "63,248", A.exfilCriticalId, A.exfilCriticalId.toLowerCase()]) if (!CE.judgeAnswer("m4", ok).ok) fail("M4: 正解が通りません: " + ok);
+  for (const wrong of ["12840", "TGT-1203", "87"]) if (CE.judgeAnswer("m4", wrong).ok) fail("M4: 誤答が通っています: " + wrong);
+  const sh5 = newSh();
+  if (CE.judgeM5(sh5, A.c2Port, A.firstPersistence).ok) fail("M5: 調査（ss / .bash_history）なしで通っています");
+  const ss = out("ss -tnp", sh5);
+  if (!/198\.51\.100\.200:8443\s+users:\(\("bash"/.test(ss)) fail("M5: ss から、bash の C2 接続（:8443）が導出できません");
+  if (!out("netstat -antp", sh5).includes("198.51.100.200:8443")) fail("M5: netstat からも導出できるはず");
+  if (CE.judgeM5(sh5, A.c2Port, A.firstPersistence).ok) fail("M5: .bash_history を読む前に通っています");
+  out("cat /home/deploy/.bash_history", sh5);
+  if (!CE.judgeM5(sh5, A.c2Port, A.firstPersistence).ok) fail("M5: 調査後の正解が通りません");
+  for (const [p, q] of [["443", "cron"], ["22", "cron"], ["8443", "webshell"], ["8443", "nginx"], ["8443", "env"]]) if (CE.judgeM5(sh5, p, q).ok) fail(`M5: 誤答が通っています: ${p}/${q}`);
+
+  // 4) 安全性：eval / new Function を使わない・未対応構文は拒否・実行系はブロック・FS は不変
+  const engineSrc = fs.readFileSync(path.join(ROOT, "src", "lib", "cliLabEngine.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  if (/\beval\s*\(|new\s+Function\s*\(|\bFunction\s*\(|import\s*\(/.test(engineSrc)) fail("cliLabEngine.ts に eval / new Function / 動的 import が含まれています");
+  const before = JSON.stringify([...sh.fs.entries()]);
+  for (const bad of ["ls; rm -rf /", "cat /etc/passwd > /tmp/x", "echo `id`", "echo $(id)", "ls && ls", "cat < /etc/passwd", "ls ||", "| ls", "grep 'unterminated"]) {
+    const r = CE.runLine(sh, bad);
+    if (!r.lines.some((l) => l.kind === "err")) fail("未対応・不正な構文がエラーになりません: " + bad);
+  }
+  for (const blocked of ["rm -rf /", "bash", "curl http://x", "sudo id", "python3 -c 1", "chmod 777 /etc/passwd", "tee /tmp/x"]) if (!errs(blocked).includes("実行できません")) fail("実行系コマンドがブロックされていません: " + blocked);
+  if (!errs("nosuchcmd").includes("command not found")) fail("未知のコマンドのエラーがありません");
+  if (JSON.stringify([...sh.fs.entries()]) !== before) fail("コマンド実行で、仮想 FS が変化しました（読み取り専用のはず）");
+  expectEq("2>/dev/null でエラー抑制", errs("cat /nope 2>/dev/null"), "");
+  expectEq("history", out("history").split("\n").length > 10, true);
+  // 5) Tab 補完
+  const c1 = CE.complete(sh, "gr");
+  if (!c1.candidates.includes("grep")) fail("コマンド名の補完が動きません");
+  const c2 = CE.complete(sh, "cat /var/log/a");
+  if (c2.candidates.join() !== "/var/log/auth.log") fail("パス補完が動きません: " + c2.candidates);
+  const c3 = CE.complete(sh, "cat /var/www/html/up");
+  if (c3.candidates.join() !== "/var/www/html/uploads/") fail("ディレクトリ補完（末尾 /）が動きません");
+  if (CE.complete(sh, "ls /var/www/html/uploads/.c").candidates.join() !== "/var/www/html/uploads/.cache.php") fail("隠しファイルの補完が動きません");
+  // 6) CSP を緩めていない・重いコードを / へ混入させない
+  const hdr2 = fs.readFileSync(path.join(ROOT, "public", "_headers"), "utf8");
+  if (/^\/cli-lab/m.test(hdr2)) fail("_headers に /cli-lab の個別設定があります（/* の厳格 CSP を継承するはず）");
+  const rootCsp = (hdr2.split(/\n(?=\S)/).find((b) => b.startsWith("/*")) ?? "").match(/Content-Security-Policy:\s*(.*)/)?.[1] ?? "";
+  if (!rootCsp || /unsafe-eval/.test(rootCsp)) fail("/* の CSP が緩んでいます（/cli-lab もこの CSP で配信されます）");
+  const cliOnly = (rel) => rel.startsWith("src/components/clilab/") || rel === "src/lib/cliLabEngine.ts" || rel === "src/data/cliLabFs.ts" || rel === "src/data/cliLabData.ts" || rel.startsWith("src/app/cli-lab/");
+  for (const f of walkSrc(path.join(ROOT, "src")).filter((f) => /\.(ts|tsx)$/.test(f))) {
+    const rel = path.relative(ROOT, f).replace(/\\/g, "/");
+    const s = fs.readFileSync(f, "utf8");
+    if (!cliOnly(rel) && /cliLabEngine|data\/cliLabFs|data\/cliLabData/.test(s)) fail("CLI エンジン / 仮想 FS / ミッションデータが、/cli-lab 以外から読み込まれています: " + rel);
+    if (!rel.startsWith("src/components/clilab/") && /<Link[^>]*href=["']\/cli-lab/.test(s) && !/prefetch=\{false\}/.test(s)) fail("/cli-lab への Link に prefetch={false} がありません: " + rel);
+  }
+  if (!/<Link href="\/" prefetch=\{false\} data-cli-lab-back/.test(fs.readFileSync(path.join(ROOT, "src", "components", "clilab", "CliLabView.tsx"), "utf8"))) fail("/cli-lab から / への戻りリンクに prefetch={false} がありません");
+  console.log(`  仮想 FS（access.log ${logLines} 行）・ls/cd/find/grep/awk/sort/uniq/base64/jq/ss/netstat のパイプ連携・Tab 補完を確認`);
+  console.log("  M1〜M5 の証跡を、実際のコマンド出力から導出（M1 はスキャナのデコイ込み・M5 は ss と .bash_history の閲覧が前提）・誤答の拒否を確認");
+  console.log("  eval/new Function なし・未対応構文と実行系コマンドはブロック・FS 不変・/cli-lab は厳格 CSP のまま（_headers に個別設定なし）");
 }
 
 console.log(failures ? `\nFAILED (${failures})` : "\nALL OK");

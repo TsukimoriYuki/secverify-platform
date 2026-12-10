@@ -161,6 +161,12 @@ const SCHEMAS: Record<string, Validator> = {
     for (const k of Object.keys(v.solved)) if (!ids.includes(k)) bad("SQLite ラボの記録に、未知の項目があります。");
     for (const k of ids) if (typeof (v.solved as Obj)[k] !== "boolean") bad("SQLite ラボの記録が不正です。");
   },
+  secverify_cli_lab_v1: (v) => {
+    if (!isObj(v) || !isObj(v.solved)) return bad("CLI ラボの記録の形式が正しくありません。");
+    const ids = ["m1", "m2", "m3", "m4", "m5"];
+    for (const k of Object.keys(v.solved)) if (!ids.includes(k)) bad("CLI ラボの記録に、未知の項目があります。");
+    for (const k of ids) if (typeof (v.solved as Obj)[k] !== "boolean") bad("CLI ラボの記録が不正です。");
+  },
 };
 
 export const BACKUP_KEYS = Object.keys(SCHEMAS);
@@ -185,6 +191,8 @@ export interface BackupSummary {
   realLab: number;
   /** SQLite Wasm ラボのクリア数（0〜5） */
   sqlLab: number;
+  /** Linux CLI ラボのクリア数（0〜5） */
+  cliLab: number;
   questSteps: number;
   streakDays: number;
   keys: number;
@@ -212,6 +220,7 @@ export function summarize(data: Record<string, unknown>): BackupSummary {
     secretBadges: (recon.reconMasterUnlocked === true ? 1 : 0) + (ctf.q1 === true && ctf.q2 === true && ctf.q3 === true ? 1 : 0),
     realLab: isObj(data.secverify_real_lab_v1) && isObj(data.secverify_real_lab_v1.solved) ? Object.values(data.secverify_real_lab_v1.solved).filter((x) => x === true).length : 0,
     sqlLab: isObj(data.secverify_sql_lab_v1) && isObj(data.secverify_sql_lab_v1.solved) ? Object.values(data.secverify_sql_lab_v1.solved).filter((x) => x === true).length : 0,
+    cliLab: isObj(data.secverify_cli_lab_v1) && isObj(data.secverify_cli_lab_v1.solved) ? Object.values(data.secverify_cli_lab_v1.solved).filter((x) => x === true).length : 0,
     questSteps: Array.isArray(habit.completedStepIds) ? habit.completedStepIds.length : 0,
     streakDays: typeof habit.streakDays === "number" ? habit.streakDays : 0,
     keys: Object.keys(data).length,

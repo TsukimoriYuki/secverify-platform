@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { Code2, Network } from "lucide-react";
 import { clearPendingLab, peekPendingLab } from "@/lib/appNav";
 import { BURP_TOTAL, PATCH_TOTAL } from "@/lib/labProgress";
-import { SqlLabCard } from "@/components/sandbox/SqlLabCard";
+import { BrowserLabCards } from "@/components/sandbox/BrowserLabCards";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 // 演習データ（攻撃ペイロード・ハンドラ・模範解答）は、タブを開いたときだけ別チャンクとして読み込む
@@ -42,7 +42,7 @@ export function SandboxHub({ onPass, onOpenStudy }: Props) {
         </p>
       </header>
       {/* 実機ラボのタブには、同じカードが RealLabView の中にあるので、重複させない */}
-      {tab !== "real" && <SqlLabCard />}
+      {tab !== "real" && <BrowserLabCards />}
       <div className="flex gap-2 border-b border-slate-200 overflow-x-auto" role="tablist" aria-label="実戦ラボの種類">
         {tabs.map((t) => (
           <button
