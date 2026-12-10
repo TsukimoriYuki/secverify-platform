@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import { StudyCode, StudyModule, StudyQuestion } from "@/data/studyData";
 import { StudySlideDeck } from "./StudySlideDeck";
+import { CapstoneLab } from "@/components/study/CapstoneLab";
 
 export interface StudyProgress {
   passed: boolean;
@@ -311,6 +312,8 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next }: StudyV
       </section>
       </>
       )}
+
+      {def.id === "s30" && <CapstoneLab />}
     </div>
   );
 }
