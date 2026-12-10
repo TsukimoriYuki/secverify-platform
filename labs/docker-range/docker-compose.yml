@@ -1,0 +1,53 @@
+# SecVerify 実機ラボ（隔離レンジ）
+# 安全設計:
+#  - すべてのネットワークは internal: true（外部・LAN・ホストから到達不能、ここからも外へ出られない）
+#  - ホストへ公開するポートは 1 つもない（ports: なし。127.0.0.1 バインドの公開すらしない）
+#  - attacker は dmz にだけ接続。target-internal は backend にだけ接続（attacker から直接は届かない = SSRF が必要）
+name: secverify-range
+
+services:
+  target-web:
+    build: ./target-web
+    hostname: target-web
+    networks: [dmz, backend]
+    expose: ["8080"]
+    environment:
+      PORT: "8080"
+      INTERNAL_BASE: "http://target-internal:9000"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  target-internal:
+    build: ./target-internal
+    hostname: target-internal
+    networks: [backend]
+    expose: ["9000"]
+    environment:
+      PORT: "9000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+  attacker:
+    build: ./attacker
+    hostname: attacker
+    networks: [dmz]
+    depends_on: [target-web]
+    working_dir: /workspace
+    command: ["sleep", "infinity"]
+    tty: true
+    stdin_open: true
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]
+    security_opt: ["no-new-privileges:true"]
+    restart: "no"
+
+networks:
+  dmz:
+    internal: true
+  backend:
+    internal: true

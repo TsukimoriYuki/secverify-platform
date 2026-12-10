@@ -1,0 +1,17 @@
+{
+  "name": "SecVerify 実機ラボ（attacker）",
+  "dockerComposeFile": [
+    "../../labs/docker-range/docker-compose.yml",
+    "../../labs/docker-range/docker-compose.codespaces.yml"
+  ],
+  "service": "attacker",
+  "runServices": ["attacker", "target-web", "target-internal"],
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "customizations": {
+    "vscode": {
+      "settings": { "terminal.integrated.defaultProfile.linux": "bash" }
+    }
+  },
+  "postAttachCommand": "cat /workspace/MISSIONS.txt"
+}

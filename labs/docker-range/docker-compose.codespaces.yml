@@ -1,0 +1,9 @@
+# GitHub Codespaces 専用の上書き設定。
+# Codespaces は VS Code サーバーをコンテナ内へ入れるため、attacker にだけ外向きの通信を許可する。
+# 攻撃対象（target-web / target-internal）は、これまでどおり internal ネットワークのみで、外には出られない。
+services:
+  attacker:
+    networks: [dmz, egress]
+
+networks:
+  egress: {}

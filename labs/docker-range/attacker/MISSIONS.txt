@@ -1,0 +1,8 @@
+SecVerify 実機ラボ ミッション（隔離ネットワークの中だけで実行すること）
+
+  Mission 1  偵察           nmap target-web -p 8080 --script http-robots.txt / curl
+  Mission 2  本物の SQLi    curl "http://target-web:8080/api/products?q=..."  (UNION SELECT)
+  Mission 3  内部 SSRF      curl -X POST http://target-web:8080/api/fetch-preview -d '{"url":"..."}'
+  Mission 4  PCAP 解析      tshark -r /workspace/captures/exfil_traffic.pcap
+
+見つけた FLAG{...} は、SecVerify の「演習 → 🐳 実機ラボ (PC)」に提出してください。

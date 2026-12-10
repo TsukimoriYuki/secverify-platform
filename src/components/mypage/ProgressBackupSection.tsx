@@ -14,6 +14,7 @@ const ROWS: { key: keyof BackupSummary; label: string; unit: string }[] = [
   { key: "incident", label: "インシデント調査", unit: "件" },
   { key: "badges", label: "イベントバッジ", unit: "個" },
   { key: "secretBadges", label: "隠し称号", unit: "個" },
+  { key: "realLab", label: "実機ラボ", unit: "/4" },
   { key: "questSteps", label: "3 分クエスト", unit: "ステップ" },
   { key: "streakDays", label: "連続ストリーク", unit: "日" },
 ];

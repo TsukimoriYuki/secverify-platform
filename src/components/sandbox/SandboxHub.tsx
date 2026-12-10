@@ -10,6 +10,7 @@ import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 // 演習データ（攻撃ペイロード・ハンドラ・模範解答）は、タブを開いたときだけ別チャンクとして読み込む
 const loading = () => <p className="py-12 text-center text-sm text-slate-400">読み込み中…</p>;
 const PatchSandboxView = dynamic(() => import("@/components/sandbox/PatchSandboxView").then((m) => m.PatchSandboxView), { ssr: false, loading });
+const RealLabView = dynamic(() => import("@/components/sandbox/RealLabView").then((m) => m.RealLabView), { ssr: false, loading });
 const MiniBurpView = dynamic(() => import("@/components/sandbox/MiniBurpView").then((m) => m.MiniBurpView), { ssr: false, loading });
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
   onOpenStudy: (studyId: string) => void;
 }
 
-type Tab = "patch" | "burp";
+type Tab = "patch" | "burp" | "real";
 
 export function SandboxHub({ onPass, onOpenStudy }: Props) {
   // 他の画面から「この問題へ」と遷移してきたときは、そのタブ・問題を開く（1 度だけ受け取る）
@@ -29,6 +30,7 @@ export function SandboxHub({ onPass, onOpenStudy }: Props) {
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "patch", label: `Patch Sandbox（${PATCH_TOTAL} 問）`, icon: <Code2 className="w-4 h-4" /> },
     { id: "burp", label: `ミニ Burp（${BURP_TOTAL} シナリオ）`, icon: <Network className="w-4 h-4" /> },
+    { id: "real", label: "🐳 実機ラボ (PC)", icon: null },
   ];
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
@@ -56,6 +58,7 @@ export function SandboxHub({ onPass, onOpenStudy }: Props) {
         ))}
       </div>
       {tab === "patch" && <PatchSandboxView onPass={onPass} onOpenStudy={onOpenStudy} initialIndex={pending?.tab === "patch" ? pending.index : 0} />}
+      {tab === "real" && <RealLabView />}
       {tab === "burp" && <MiniBurpView onPass={onPass} onOpenStudy={onOpenStudy} initialIndex={pending?.tab === "burp" ? pending.index : 0} />}
     </div>
   );

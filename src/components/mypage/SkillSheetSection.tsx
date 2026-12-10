@@ -10,6 +10,7 @@ import { BURP_TOTAL, PATCH_TOTAL, useLabProgress } from "@/lib/labProgress";
 import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import { useEventBadges, type EventBadges } from "@/lib/eventProgress";
 import { secretBadges, useRecon } from "@/lib/reconProgress";
+import { realLabLines, useRealLab } from "@/lib/realLabProgress";
 import { buildSkillMarkdown, computeSkillSheet, type SkillSheet } from "@/lib/skillMetrics";
 
 interface Props {
@@ -29,7 +30,7 @@ export function SkillSheetSection({ snapshot, studyPassed, streakDays }: Props) 
   const habit = useHabit();
   const labs = useLabProgress();
   const badges = useEventBadges();
-  const secret = secretBadges(useRecon());
+  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab())];
   const sheet = useMemo(() => computeSkillSheet({ snapshot, habit, labs, badges, studyPassed }, Math.max(streakDays, displayStreak(habit))), [snapshot, habit, labs, badges, studyPassed, streakDays]);
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const [preview, setPreview] = useState(false);
