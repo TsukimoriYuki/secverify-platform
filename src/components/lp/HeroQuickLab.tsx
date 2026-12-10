@@ -138,7 +138,7 @@ export function HeroQuickLab() {
             {recon && (
               <div role="alert" data-recon-anomaly className="rounded-lg border border-fuchsia-400/60 bg-fuchsia-500/10 px-3 py-2 text-sm space-y-2">
                 <p className="font-semibold text-fuchsia-300">🕵️ RECON ANOMALY DETECTED — 負の価格境界（-1337）を突きました</p>
-                <Link href="/shadow-lab" data-shadow-link className="inline-flex h-8 items-center rounded-md border border-fuchsia-400/50 px-3 text-xs font-semibold text-fuchsia-200 hover:bg-fuchsia-400/10">
+                <Link href="/shadow-lab" prefetch={false} data-shadow-link className="inline-flex h-8 items-center rounded-md border border-fuchsia-400/50 px-3 text-xs font-semibold text-fuchsia-200 hover:bg-fuchsia-400/10">
                   ▶ 秘密の扉を開ける
                 </Link>
               </div>

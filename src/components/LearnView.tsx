@@ -12,7 +12,7 @@ import { ScaffoldingPilot } from "@/components/scaffolding/ScaffoldingPilot";
 import { ComingSoonStageView, StageLabProps } from "@/components/learn/StageSharedPanels";
 
 /** 足場 UI（逆算フック・理解度レンズ・コード付箋）を差し込む演習ステージ */
-const PILOT_STAGES: string[] = ["2-1", "3-1"];
+const PILOT_STAGES: string[] = ["0-1", "1-2", "2-1", "3-1"];
 
 interface LearnViewProps {
   selectedStageId: string;

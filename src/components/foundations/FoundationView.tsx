@@ -6,6 +6,7 @@ import { FoundationProgress } from "@/types/platform";
 import { FoundationDef } from "@/data/foundationData";
 import { FOUNDATION_POINTS } from "@/data/roadmapData";
 import { FoundationDiagram } from "./FoundationDiagrams";
+import { ScaffoldingPilot } from "@/components/scaffolding/ScaffoldingPilot";
 import { HttpLab } from "./HttpLab";
 import { NetworkLab } from "./NetworkLab";
 import { CryptoLab } from "./CryptoLab";
@@ -105,11 +106,15 @@ export function FoundationView({ def, progress, onBackToMap, onRecordHint, onSub
         </div>
       </section>
 
+      <ScaffoldingPilot id={def.id} part="hook" />
+
       {/* 2. 実験器 */}
       <section className="space-y-4 border-t border-slate-200 pt-6">
         <h2 className="text-sm font-semibold text-[#0F172A]">2. 触って確かめる</h2>
         <Lab id={def.id} />
       </section>
+
+      <ScaffoldingPilot id={def.id} part="middle" />
 
       {/* 3. 理解度チェック */}
       <section className="space-y-4 border-t border-slate-200 pt-6">
@@ -246,6 +251,8 @@ export function FoundationView({ def, progress, onBackToMap, onRecordHint, onSub
           </div>
         )}
       </section>
+
+      <ScaffoldingPilot id={def.id} part="bridge" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { AttackFlow } from "@/data/attackFlowTypes";
 import { FLOWS_EXT } from "@/data/attackFlowData2";
+import { FLOWS_EXT_3 } from "@/data/attackFlowData3";
 
 /**
  * 動く攻撃フロー図解のデータ。キーは足場 UI（ScaffoldingPilot）の id と同じ。
@@ -194,4 +195,5 @@ export const FLOWS: Record<string, AttackFlow> = {
     ],
   },
   ...FLOWS_EXT,
+  ...FLOWS_EXT_3,
 };

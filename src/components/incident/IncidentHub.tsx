@@ -6,6 +6,7 @@ import { CheckCircle2 } from "lucide-react";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
 import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import { useLabProgress } from "@/lib/labProgress";
+import { PracticePilotPanel } from "@/components/scaffolding/PracticePilotPanel";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 // 追加ケースの証拠データは、そのケースを開いたときだけ読み込む
@@ -79,6 +80,9 @@ export function IncidentHub({ onLabPass, onOpenStudy, ...capstone }: Props) {
       {/* Case 03（既存の卒業試験）は常に生かしておき、切り替えても、計測中の時間や入力を失わない */}
       <div className={caseId === CAPSTONE_ID ? "block" : "hidden"}>
         <ChallengePortfolioView {...capstone} isActive={capstone.isActive && caseId === CAPSTONE_ID} />
+      </div>
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">
+        <PracticePilotPanel id="incident" light title="基礎を確かめる：ログ調査と攻撃チェーン（動く図解つき）" />
       </div>
     </div>
   );

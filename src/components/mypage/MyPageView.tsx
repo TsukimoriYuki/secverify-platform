@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ProgressSnapshot,
   SKILL_CATEGORIES,
@@ -11,7 +11,27 @@ import {
 } from "@/lib/activity";
 import type { ActivityEvent, FoundationId, PlayableStageId } from "@/types/platform";
 import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData";
+import dynamic from "next/dynamic";
 import { SkillSheetSection } from "@/components/mypage/SkillSheetSection";
+
+/** バックアップ UI と検証ロジックは、マイページを開いたあとに別チャンクで読み込む（LP の初期ロードに含めない） */
+const ProgressBackupInner = dynamic(() => import("@/components/mypage/ProgressBackupSection").then((m) => m.ProgressBackupSection), { ssr: false });
+
+/** マイページが実際に表示されるまで（非表示パネルの間は）読み込まない */
+function ProgressBackupSection() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || shown) return;
+    const io = new IntersectionObserver((es) => {
+      if (es.some((e) => e.isIntersecting)) setShown(true);
+    }, { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown]);
+  return <div ref={ref}>{shown ? <ProgressBackupInner /> : <div className="h-24" aria-hidden />}</div>;
+}
 import { WeakGuardrails } from "@/components/mypage/WeakGuardrails";
 import { useEventBadges } from "@/lib/eventProgress";
 import { secretBadges, useRecon } from "@/lib/reconProgress";
@@ -163,6 +183,8 @@ function Inner({
             )}
           </div>
         </section>
+
+        <ProgressBackupSection />
 
         {/* Audit Streak */}
         <section className="space-y-3">

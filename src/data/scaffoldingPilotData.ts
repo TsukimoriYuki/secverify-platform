@@ -1,6 +1,8 @@
 import { EXT_PILOTS } from "@/data/scaffoldingPilotData2";
 import { EXT_PILOTS_3 } from "@/data/scaffoldingPilotData3";
 import { EXT_PILOTS_4 } from "@/data/scaffoldingPilotData4";
+import { EXT_PILOTS_5 } from "@/data/scaffoldingPilotData5";
+import { EXT_PILOTS_6 } from "@/data/scaffoldingPilotData6";
 import type { NavAction } from "@/lib/appNav";
 import type { ReverseHookSpec } from "@/components/scaffolding/ReverseHookCard";
 import type { DepthLensProps } from "@/components/scaffolding/DepthLens";
@@ -268,4 +270,6 @@ export const PILOTS: Record<string, ScaffoldingPilot> = {
   ...EXT_PILOTS,
   ...EXT_PILOTS_3,
   ...EXT_PILOTS_4,
+  ...EXT_PILOTS_5,
+  ...EXT_PILOTS_6,
 };

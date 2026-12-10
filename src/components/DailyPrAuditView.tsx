@@ -21,6 +21,7 @@ import { CopyLabel, useCopyFeedback } from "@/components/learn/StageSharedPanels
 import { buildClaudeMd, buildMdcRule, downloadTextFile, mdcPath } from "@/lib/ruleFiles";
 import { ProgressiveHint } from "@/components/common/ProgressiveHint";
 import { prAuditHints } from "@/lib/prHints";
+import { PracticePilotPanel } from "@/components/scaffolding/PracticePilotPanel";
 
 /** 問題IDから決まる固定の並び順（毎回同じ位置に正解が来ないように） */
 function seededOrder<T>(items: T[], seed: string): T[] {
@@ -661,6 +662,9 @@ export function DailyPrAuditView({
             </div>
           )}
         </aside>
+      </div>
+      <div className="px-4 sm:px-6 pb-8">
+        <PracticePilotPanel id="pr-audit" title="基礎を確かめる：コードレビューの見方（動く図解つき）" />
       </div>
     </div>
   );

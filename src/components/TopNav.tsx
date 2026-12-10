@@ -105,7 +105,7 @@ export function TopNav({ activeTab, onSelectTab, totalScore, maxScore, mapComple
     {toast && (
       <div role="status" data-recon-toast className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] rounded-lg border border-fuchsia-400/50 bg-zinc-950/95 px-4 py-2.5 text-xs text-fuchsia-200 shadow-lg flex items-center gap-3">
         <span>🕵️ 隠し部屋の気配を見つけました…</span>
-        <Link href="/shadow-lab" data-shadow-link className="rounded border border-fuchsia-400/50 px-2 py-1 font-semibold hover:bg-fuchsia-400/10">/shadow-lab へ</Link>
+        <Link href="/shadow-lab" prefetch={false} data-shadow-link className="rounded border border-fuchsia-400/50 px-2 py-1 font-semibold hover:bg-fuchsia-400/10">/shadow-lab へ</Link>
         <button type="button" onClick={() => setToast(false)} aria-label="閉じる" className="text-zinc-400 hover:text-zinc-200 cursor-pointer">✕</button>
       </div>
     )}

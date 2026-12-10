@@ -7,6 +7,7 @@
 import { register } from "node:module";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
+import fs from "node:fs";
 import vm from "node:vm";
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")), "..");
@@ -209,6 +210,141 @@ for (const e of EVENT_CHALLENGES) {
   }
 }
 console.log("  イベント " + EVENT_CHALLENGES.length + " 回 / 設問 " + seenQ.size + " 問、ヒント Patch " + PATCH_PROBLEMS.length + " / Burp " + BURP_SCENARIOS.length);
+
+// ---- 足場 UI ・ 動く図解 ・ 用語辞書（全 31 モジュールの網羅） ----
+console.log("\n足場 UI / 図解 / 用語辞書:");
+const { PILOTS } = await import(SRC + "data/scaffoldingPilotData.ts");
+const { FLOWS } = await import(SRC + "data/attackFlowData.ts");
+const { STUDY_INDEX } = await import(SRC + "data/studyIndex.ts");
+// foundationData.ts は型を値として import しているため、node では読み込めない。ID だけ、ソースから取り出す。
+const FOUNDATION_IDS = [...fs.readFileSync(ROOT + "/src/data/foundationData.ts", "utf8").matchAll(/^    id: "(f\d+)",/gm)].map((m) => m[1]);
+const { PR_AUDIT_INDEX } = await import(SRC + "data/prAuditIndex.ts");
+const { GLOSSARY } = await import(SRC + "data/glossaryData.ts");
+const STAGE_IDS = ["0-1", "1-2", "2-1", "3-1"];
+const MODULE_IDS = [...STUDY_INDEX.map((m) => m.id), ...FOUNDATION_IDS, ...STAGE_IDS.map((s) => "stage-" + s), "pr-audit", "incident"];
+if (MODULE_IDS.length !== 31) fail("ロードマップの 31 モジュールと一致しません: " + MODULE_IDS.length);
+const auditIds = new Set(PR_AUDIT_INDEX.map((a) => a.id));
+let pilotOk = 0;
+for (const id of MODULE_IDS) {
+  const p = PILOTS[id];
+  const f = FLOWS[id];
+  const errs = [];
+  if (!p) errs.push("足場 UI（ScaffoldingPilot）がありません");
+  if (!f) errs.push("動く攻撃フロー図解（AttackFlow）がありません");
+  if (p) {
+    if (p.id !== id) errs.push("id 不一致");
+    // 付箋の行番号は、コードの範囲内
+    const lines = p.stickies.code.split("\n").length;
+    const n = p.stickies.stickies.length;
+    if (n < 4 || n > 5) errs.push("付箋は 4〜5 枚（現在 " + n + "）");
+    for (const st of p.stickies.stickies) if (!Number.isInteger(st.line) || st.line < 1 || st.line > lines) errs.push("付箋の行番号が範囲外: " + st.line + "/" + lines);
+    if (!p.stickies.filename || !p.stickies.filename.includes(".")) errs.push("付箋の実務ファイル名がありません");
+    // ReverseHook：選択肢 3・正解の範囲・Before/After・擬似デモの動作
+    const h = p.hook;
+    if (!h.think || h.think.options.length !== 3 || ![0, 1, 2].includes(h.think.answer)) errs.push("1 問思考チェックが不正");
+    if (!h.fix || !h.fix.before || !h.fix.after) errs.push("対策 Before/After がありません");
+    if (!h.essence || h.essence.length < 2) errs.push("本質メカニズムが不足");
+    try {
+      const rs = h.chips.map((c) => h.simulate(c.value));
+      if (!rs.some((r) => r.breached) || !rs.some((r) => !r.breached)) errs.push("擬似デモが、攻撃で成立・正規で拒否の両方になっていません");
+      if (!h.request(h.initial) || !h.simulate(h.initial).log.length) errs.push("擬似デモの出力が空");
+    } catch (e) {
+      errs.push("擬似デモが例外: " + e.message);
+    }
+    // DepthLens：3 つの深さ＋規約コード
+    const L = p.lens;
+    if (!L.simple?.paragraphs?.length || !L.tech?.paragraphs?.length || !L.ops?.paragraphs?.length || !L.ops?.code?.code) errs.push("DepthLens の 3 層（たとえ・技術・実務規約）が不足");
+    // 橋渡し：実在する ID のみ
+    if (!p.bridge.actions.length) errs.push("演習橋渡しがありません");
+    for (const a of p.bridge.actions) {
+      const x = a.action;
+      if (x.kind === "audit" && !auditIds.has(x.id)) errs.push("実在しない PR Audit ID: " + x.id);
+      else if (x.kind === "lab" && x.tab === "burp" && !(x.index >= 0 && x.index < BURP_INDEX.length)) errs.push("実在しない Burp index: " + x.index);
+      else if (x.kind === "lab" && x.tab === "patch" && !(x.index >= 0 && x.index < PATCH_INDEX.length)) errs.push("実在しない Patch index: " + x.index);
+      else if (x.kind === "stage" && !STAGE_IDS.includes(x.id)) errs.push("実在しないステージ: " + x.id);
+      else if (!["audit", "lab", "stage", "incident"].includes(x.kind)) errs.push("不明な橋渡し: " + x.kind);
+    }
+  }
+  if (f) {
+    const ids = new Set(f.actors.map((a) => a.id));
+    if (f.actors.length < 3 || f.actors.length > 4) errs.push("アクターは 3〜4（現在 " + f.actors.length + "）");
+    for (const [name, route] of [["攻撃", f.attack], ["防御", f.defense]]) {
+      if (route.length < 3 || route.length > 5) errs.push(name + "ルートのステップ数が不正: " + route.length);
+      for (const st of route) {
+        if (!ids.has(st.from) || !ids.has(st.to)) errs.push(name + "ルートに、存在しないアクター: " + st.from + "→" + st.to);
+        if (!st.chip || !st.text) errs.push(name + "ルートに、空の文言");
+      }
+    }
+    if (!f.defense.some((st) => st.blocked)) errs.push("防御ルートに、遮断の場面がありません");
+  }
+  if (errs.length) errs.forEach((m) => fail(id + " " + m));
+  else pilotOk++;
+}
+console.log("  足場 UI + 図解: " + pilotOk + "/" + MODULE_IDS.length + " モジュール OK");
+
+// 用語辞書：キー（用語＋別表記）の重複 0、橋渡し先が実在
+const seenKey = new Map();
+for (const g of GLOSSARY) {
+  for (const k of [g.term, ...(g.aliases ?? [])]) {
+    if (seenKey.has(k)) fail("用語辞書のキー重複: 「" + k + "」（" + seenKey.get(k) + " と " + g.term + "）");
+    seenKey.set(k, g.term);
+  }
+  if (!g.short || !g.whyItMatters) fail("用語の説明が空: " + g.term);
+  const x = g.relatedAction?.action;
+  if (x?.kind === "audit" && !auditIds.has(x.id)) fail("用語「" + g.term + "」の PR Audit ID が実在しません: " + x.id);
+  if (x?.kind === "lab" && x.tab === "burp" && !(x.index < BURP_INDEX.length)) fail("用語「" + g.term + "」の Burp index が不正");
+  if (x?.kind === "lab" && x.tab === "patch" && !(x.index < PATCH_INDEX.length)) fail("用語「" + g.term + "」の Patch index が不正");
+}
+console.log("  用語辞書: " + GLOSSARY.length + " 語（重複キー 0 を確認）");
+
+// ---- バックアップ＆復元（検証・汚染ペイロードの拒否・往復） ----
+console.log("\nバックアップ＆復元:");
+const PB = await import(SRC + "lib/progressBackup.ts");
+const store = new Map();
+globalThis.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k) } };
+const sample = {
+  secverify_platform_state_v3: { introDismissed: true, foundationProgress: { f01: { passed: true } }, studyProgress: { s08: { passed: true } }, stageProgress: { "0-1": { exploited: true, patched: true } }, prAudits: { "117": { submitted: true } }, challengeAnswers: { q1Solved: true }, extraCweEntries: [], extraCursorRules: [], activityLog: [] },
+  secverify_habit_v1: { streakDays: 3, lastActiveDate: "2026-12-10", dailyDate: "2026-12-10", xp: 120, completedStepIds: ["a-1"], unlockedStepIds: ["a-1"], revengeQueue: [{ quizId: "q-1", correct: 1 }], graduatedQuizIds: [] },
+  secverify_lab_v1: { patch: { "p1-open-redirect": { passed: true, at: "2026-12-10T00:00:00.000Z", attempts: 2 } }, burp: {}, incident: {} },
+  secverify_events_v1: { badges: { "event-r8": { at: "2026-12-10T00:00:00.000Z", badgeTitle: "テナントの壁を守った設計者", roundLabel: "第8回" } } },
+  secverify_incident_progress_v1: { cases: { "case01-ato": { solved: { q3: "c" } } } },
+  secverify_recon_v1: { reconMasterUnlocked: true, ctf: { q1: true, q2: false, q3: false } },
+};
+for (const [k, v] of Object.entries(sample)) store.set(k, JSON.stringify(v));
+const exp = PB.buildBackup(new Date(2026, 11, 11));
+if (exp.filename !== "secverify-backup-2026-12-11.json") fail("ファイル名の形式が不正: " + exp.filename);
+if (exp.skipped.length) fail("正規の進捗が、書き出しから除外されました: " + exp.skipped.join(","));
+const text = JSON.stringify(exp.file);
+const ok = PB.parseBackup(text);
+if (!ok.ok) fail("正規のバックアップが、検証に通りません: " + ok.error);
+else {
+  store.clear();
+  const ap = PB.applyBackup(ok.data);
+  const same = Object.entries(sample).every(([k, v]) => store.get(k) === JSON.stringify(v));
+  if (!ap.ok || !same) fail("往復（エクスポート → クリア → インポート）で、進捗が一致しません");
+  if (ok.summary.prAudits !== 1 || ok.summary.badges !== 1 || ok.summary.patch !== 1) fail("プレビューの件数が不正: " + JSON.stringify(ok.summary));
+}
+const rejects = [
+  ["__proto__ 汚染（トップ）", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_recon_v1":{"reconMasterUnlocked":true,"ctf":{"q1":true,"q2":true,"q3":true}}},"__proto__":{"polluted":true}}`],
+  ["__proto__ 汚染（深い階層）", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_events_v1":{"badges":{"__proto__":{"at":"2026-12-10T00:00:00.000Z","badgeTitle":"x","roundLabel":"y"}}}}}`],
+  ["constructor 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_lab_v1":{"patch":{"constructor":{"passed":true,"at":"2026-12-10T00:00:00.000Z","attempts":1}},"burp":{},"incident":{}}}}`],
+  ["prototype 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_platform_state_v3":{"prAudits":{"prototype":{"x":1}}}}}`],
+  ["未知のキー", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"evil_key":{"a":1}}}`],
+  ["型違反（recon）", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_recon_v1":{"reconMasterUnlocked":"yes","ctf":{}}}}`],
+  ["範囲違反（xp）", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_habit_v1":{"streakDays":1,"lastActiveDate":"","dailyDate":"","xp":-5,"completedStepIds":[],"unlockedStepIds":[],"revengeQueue":[],"graduatedQuizIds":[]}}}`],
+  ["format 違い", `{"format":"other","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{}}`],
+  ["JSON ではない", "これは JSON ではありません"],
+  ["サイズ超過", "x".repeat(PB.MAX_IMPORT_CHARS + 1)],
+  ["空", "   "],
+];
+const before = JSON.stringify([...store.entries()]);
+for (const [name, payload] of rejects) {
+  const r = PB.parseBackup(payload);
+  if (r.ok) fail("不正データを受け入れました: " + name);
+}
+if (({}).polluted !== undefined || Object.prototype.polluted !== undefined) fail("プロトタイプ汚染が発生しました");
+if (JSON.stringify([...store.entries()]) !== before) fail("拒否したのに、保存データが変化しました");
+console.log("  往復一致・件数プレビュー・不正データ " + rejects.length + " 種の拒否（__proto__ / constructor / prototype を含む）を確認");
 
 console.log(failures ? `\nFAILED (${failures})` : "\nALL OK");
 process.exit(failures ? 1 : 0);

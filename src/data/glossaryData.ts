@@ -1,5 +1,6 @@
 import type { NavAction } from "@/lib/appNav";
 import { GLOSSARY_EXT } from "@/data/glossaryData2";
+import { GLOSSARY_EXT_3 } from "@/data/glossaryData3";
 
 /**
  * インライン用語辞書。講座の本文から自動で下点線リンクになり、クリックで 3 段階の説明を出す。
@@ -367,6 +368,6 @@ const GLOSSARY_BASE: GlossaryEntry[] = [
   },
 ];
 
-export const GLOSSARY: GlossaryEntry[] = [...GLOSSARY_BASE, ...GLOSSARY_EXT];
+export const GLOSSARY: GlossaryEntry[] = [...GLOSSARY_BASE, ...GLOSSARY_EXT, ...GLOSSARY_EXT_3];
 
 export const GLOSSARY_COUNT = GLOSSARY.length;
