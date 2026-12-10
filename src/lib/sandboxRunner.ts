@@ -214,7 +214,7 @@ export function runRawWorker(script: string, opts: { timeoutMs?: number; input?:
       const isSyntax = /SyntaxError|Unexpected|Invalid or unexpected|missing \)|Unterminated/i.test(msg);
       finish({
         status: isSyntax ? "syntax-error" : "runtime-error",
-        message: isSyntax ? `構文エラー: ${msg}` : `実行時エラー: ${msg}`,
+        message: msg,
         line,
       });
     };
