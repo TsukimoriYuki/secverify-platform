@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useRef, useState } from "react";
+import Link from "next/link";
 import { BookOpen, CalendarDays, Activity, Home, Shield, Swords } from "lucide-react";
 import { ViewTab } from "@/types/platform";
 
@@ -17,6 +18,17 @@ interface TopNavProps {
 /** 上部ナビは 5 タブに統一（ホーム・LP でも同じ項目）。 */
 export function TopNav({ activeTab, onSelectTab, totalScore, maxScore, mapCompletedCount, mapTotal }: TopNavProps) {
   const isHome = activeTab === "home";
+  // 隠し導線：v2.0 バッジを 3 秒以内に 5 回押すと、画面下に秘密のトーストを出す
+  const clicks = useRef<number[]>([]);
+  const [toast, setToast] = useState(false);
+  const onBadgeClick = () => {
+    const now = Date.now();
+    clicks.current = [...clicks.current.filter((t) => now - t < 3000), now];
+    if (clicks.current.length >= 5) {
+      clicks.current = [];
+      setToast(true);
+    }
+  };
   const navItems: { id: ViewTab; label: string; icon: React.ReactNode; counter?: string; allDone?: boolean }[] = [
     { id: "home", label: "ホーム", icon: <Home className="w-3.5 h-3.5" strokeWidth={1.75} /> },
     {
@@ -32,6 +44,7 @@ export function TopNav({ activeTab, onSelectTab, totalScore, maxScore, mapComple
   ];
 
   return (
+    <>
     <header className="fixed top-0 left-0 right-0 z-50 h-12 bg-sv-0/95 backdrop-blur border-b border-white/10 flex items-center justify-between gap-2 px-3 sm:px-5 select-none">
       <div className="flex items-center gap-2 sm:gap-5 h-full min-w-0">
         <button
@@ -42,7 +55,7 @@ export function TopNav({ activeTab, onSelectTab, totalScore, maxScore, mapComple
         >
           <Shield className="w-4 h-4 text-cyan-300" strokeWidth={2} />
           <span className="hidden sm:inline text-sm font-semibold tracking-tight text-zinc-100">SecVerify</span>
-          <span className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-400/15 text-cyan-300">v2.0</span>
+          <span onClick={onBadgeClick} data-v2-badge className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-400/15 text-cyan-300">v2.0</span>
         </button>
 
         <nav className="flex items-center h-full gap-0.5 overflow-x-auto dark-scroll" aria-label="主要ビュー切り替え">
@@ -89,5 +102,13 @@ export function TopNav({ activeTab, onSelectTab, totalScore, maxScore, mapComple
         </div>
       )}
     </header>
+    {toast && (
+      <div role="status" data-recon-toast className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] rounded-lg border border-fuchsia-400/50 bg-zinc-950/95 px-4 py-2.5 text-xs text-fuchsia-200 shadow-lg flex items-center gap-3">
+        <span>🕵️ 隠し部屋の気配を見つけました…</span>
+        <Link href="/shadow-lab" data-shadow-link className="rounded border border-fuchsia-400/50 px-2 py-1 font-semibold hover:bg-fuchsia-400/10">/shadow-lab へ</Link>
+        <button type="button" onClick={() => setToast(false)} aria-label="閉じる" className="text-zinc-400 hover:text-zinc-200 cursor-pointer">✕</button>
+      </div>
+    )}
+    </>
   );
 }

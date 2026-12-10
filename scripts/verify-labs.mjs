@@ -190,5 +190,25 @@ for (const sc of BURP_SCENARIOS) {
 }
 console.log(`Burp 結果: ${burpOk}/${BURP_SCENARIOS.length} シナリオ OK`);
 
+// ---- 3 段階ヒント・イベント ----
+console.log("\nヒント／イベント:");
+const { PATCH_HELP, BURP_HELP } = await import(SRC + "data/hintData.ts");
+const { EVENT_CHALLENGES } = await import(SRC + "data/eventChallengesData.ts");
+const { EVENT_INDEX } = await import(SRC + "data/labIndex.ts");
+for (const p of PATCH_PROBLEMS) { const h = PATCH_HELP[p.id]; if (!h || h.length !== 3 || h.some((x) => !x || x.length < 20)) fail("Patch ヒント不足: " + p.id); }
+for (const sc of BURP_SCENARIOS) { const h = BURP_HELP[sc.id]; if (!h || h.length !== 3 || h.some((x) => !x || x.length < 20)) fail("Burp ヒント不足: " + sc.id); }
+if (EVENT_CHALLENGES.map((e) => e.id).join() !== EVENT_INDEX.join()) fail("EVENT_INDEX と EVENT_CHALLENGES が不一致");
+const seenQ = new Set();
+for (const e of EVENT_CHALLENGES) {
+  if (!/^[a-z0-9-]{1,40}$/.test(e.id)) fail("イベント ID 不正: " + e.id);
+  if (!e.badgeTitle || !e.questions.length) fail("イベント内容不足: " + e.id);
+  for (const q of e.questions) {
+    if (seenQ.has(q.id)) fail("設問 ID 重複: " + q.id);
+    seenQ.add(q.id);
+    if (q.options.length !== 3 || ![0, 1, 2].includes(q.answer) || !q.whatHappens || !q.whyItHappens || !q.howToPrevent) fail("設問不備: " + q.id);
+  }
+}
+console.log("  イベント " + EVENT_CHALLENGES.length + " 回 / 設問 " + seenQ.size + " 問、ヒント Patch " + PATCH_PROBLEMS.length + " / Burp " + BURP_SCENARIOS.length);
+
 console.log(failures ? `\nFAILED (${failures})` : "\nALL OK");
 process.exit(failures ? 1 : 0);

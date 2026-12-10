@@ -9,6 +9,7 @@ import { displayStreak, useHabit } from "@/lib/habitEngine";
 import { BURP_TOTAL, PATCH_TOTAL, useLabProgress } from "@/lib/labProgress";
 import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import { useEventBadges, type EventBadges } from "@/lib/eventProgress";
+import { secretBadges, useRecon } from "@/lib/reconProgress";
 import { buildSkillMarkdown, computeSkillSheet, type SkillSheet } from "@/lib/skillMetrics";
 
 interface Props {
@@ -28,13 +29,14 @@ export function SkillSheetSection({ snapshot, studyPassed, streakDays }: Props) 
   const habit = useHabit();
   const labs = useLabProgress();
   const badges = useEventBadges();
+  const secret = secretBadges(useRecon());
   const sheet = useMemo(() => computeSkillSheet({ snapshot, habit, labs, badges, studyPassed }, Math.max(streakDays, displayStreak(habit))), [snapshot, habit, labs, badges, studyPassed, streakDays]);
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const [preview, setPreview] = useState(false);
   const [printing, setPrinting] = useState(false);
 
   const copy = async () => {
-    const md = buildSkillMarkdown(sheet, badges);
+    const md = buildSkillMarkdown(sheet, badges, new Date(), secret);
     try {
       await navigator.clipboard.writeText(md);
       setCopied("ok");
@@ -113,17 +115,17 @@ export function SkillSheetSection({ snapshot, studyPassed, streakDays }: Props) 
         <Fact label="Capstone" value={c.capstone ? "合格" : "未合格"} />
       </dl>
       <div className="rounded-md border border-white/10 bg-sv-1 p-3 text-xs text-zinc-400">
-        獲得バッジ：{badgeList.length === 0 ? "まだありません" : badgeList.map(([, b]) => `🏅 ${b.badgeTitle}（${b.roundLabel}）`).join("　")}
+        獲得バッジ：{badgeList.length + secret.length === 0 ? "まだありません" : [...badgeList.map(([, b]) => `🏅 ${b.badgeTitle}（${b.roundLabel}）`), ...secret].join("　")}
       </div>
 
       {preview && (
         <div className="overflow-x-auto rounded-md border border-white/10 bg-zinc-300 p-3" data-testid="skill-a4-preview">
           <div className="mx-auto" style={{ width: "210mm", maxWidth: "100%" }}>
-            <PrintSheet sheet={sheet} badges={badges} />
+            <PrintSheet sheet={sheet} badges={badges} secret={secret} />
           </div>
         </div>
       )}
-      {printing && createPortal(<div id="skill-sheet-print"><PrintSheet sheet={sheet} badges={badges} /></div>, document.body)}
+      {printing && createPortal(<div id="skill-sheet-print"><PrintSheet sheet={sheet} badges={badges} secret={secret} /></div>, document.body)}
     </section>
   );
 }
@@ -138,7 +140,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /** 白背景・A4 1 枚に収まる印刷用レイアウト（画面のプレビューにも同じものを使う） */
-function PrintSheet({ sheet, badges }: { sheet: SkillSheet; badges: EventBadges }) {
+function PrintSheet({ sheet, badges, secret }: { sheet: SkillSheet; badges: EventBadges; secret: string[] }) {
   const c = sheet.counts;
   const list = Object.entries(badges).sort((a, b) => b[1].at.localeCompare(a[1].at));
   return (
@@ -182,7 +184,8 @@ function PrintSheet({ sheet, badges }: { sheet: SkillSheet; badges: EventBadges 
       </ul>
       <h2 className="mt-4 border-b border-slate-300 pb-0.5 text-xs font-bold">獲得バッジ</h2>
       <ul className="mt-1 space-y-0.5">
-        {list.length === 0 && <li className="text-slate-500">（まだありません）</li>}
+        {list.length + secret.length === 0 && <li className="text-slate-500">（まだありません）</li>}
+        {secret.map((t) => <li key={t}>{t}</li>)}
         {list.map(([id, b]) => <li key={id}>🏅 {b.badgeTitle}（{b.roundLabel}・{b.at.slice(0, 10)}）</li>)}
       </ul>
       <h2 className="mt-4 border-b border-slate-300 pb-0.5 text-xs font-bold">スコアの算出方法</h2>

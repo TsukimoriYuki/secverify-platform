@@ -14,6 +14,7 @@ import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData"
 import { SkillSheetSection } from "@/components/mypage/SkillSheetSection";
 import { WeakGuardrails } from "@/components/mypage/WeakGuardrails";
 import { useEventBadges } from "@/lib/eventProgress";
+import { secretBadges, useRecon } from "@/lib/reconProgress";
 import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
@@ -89,6 +90,7 @@ function Inner({
   const [limit, setLimit] = useState(20);
   const level = useLevelResult();
   const eventBadges = useEventBadges();
+  const secret = secretBadges(useRecon());
   const badgeList = Object.entries(eventBadges).sort((a, b) => b[1].at.localeCompare(a[1].at));
   const events = useMemo(() => collectEvents(snapshot), [snapshot]);
   const streak = useMemo(() => buildStreak(events, new Date()), [events]);
@@ -141,7 +143,7 @@ function Inner({
         <section className="space-y-3" aria-label="獲得バッジ">
           <SectionHead title="獲得バッジ" note="イベントを全問正解でクリアすると付与されます" />
           <div className="border border-white/10 rounded-md bg-sv-1 p-4" data-testid="mypage-badges">
-            {badgeList.length === 0 ? (
+            {badgeList.length + secret.length === 0 ? (
               <p className="text-xs text-zinc-500">まだバッジはありません。イベントタブの問題に全問正解すると、ここに並びます。</p>
             ) : (
               <ul className="flex flex-wrap gap-3">
@@ -150,6 +152,11 @@ function Inner({
                     <span aria-hidden>🏅 </span>
                     <span className="font-semibold text-amber-200">{b.badgeTitle}</span>
                     <span className="ml-2 font-mono text-zinc-400">{b.roundLabel}・{b.at.slice(0, 10)}</span>
+                  </li>
+                ))}
+                {secret.map((t) => (
+                  <li key={t} data-secret-badge className="rounded-md border border-fuchsia-400/40 bg-fuchsia-400/10 px-3 py-2 text-xs">
+                    <span className="font-semibold text-fuchsia-200">{t}</span>
                   </li>
                 ))}
               </ul>

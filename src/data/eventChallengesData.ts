@@ -6,6 +6,8 @@
  * id は小文字英数字とハイフンのみ（localStorage のバッジ保存キーになる）。
  */
 
+import { EVENT_NEW } from "@/data/eventChallengesData2";
+
 export type EventDifficulty = "beginner" | "intermediate" | "advanced";
 
 export const DIFFICULTY_LABEL: Record<EventDifficulty, string> = {
@@ -52,7 +54,10 @@ const q = (
 ): EventQuestion => ({ id, question, options, answer, whatHappens, whyItHappens, howToPrevent });
 
 export const EVENT_CHALLENGES: EventChallenge[] = [
-  /* ---------------------------------- 第 3 回（開催中） ---------------------------------- */
+  /* 第 4〜8 回（第 8 回が最新）は eventChallengesData2.ts */
+  ...EVENT_NEW,
+
+  /* ---------------------------------- 第 3 回（アーカイブ） ---------------------------------- */
   {
     id: "event-r3",
     roundLabel: "第3回",

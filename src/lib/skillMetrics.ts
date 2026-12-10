@@ -3,7 +3,7 @@ import type { ProgressSnapshot } from "@/lib/activity";
 import type { HabitState } from "@/lib/habitEngine";
 import type { LabProgress } from "@/lib/labProgress";
 import { BURP_TOTAL, PATCH_TOTAL } from "@/lib/labProgress";
-import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
+import { EVENT_INDEX, INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import type { EventBadges } from "@/lib/eventProgress";
 
 /**
@@ -13,8 +13,8 @@ import type { EventBadges } from "@/lib/eventProgress";
 
 /** 3 分クエストの全ステップ数（Phase 0〜1 の 8 ユニット × 3 ステップ） */
 export const QUEST_TOTAL = 24;
-/** イベントバッジの満点換算の個数（開催 3 回分） */
-export const EVENT_BADGE_CAP = 3;
+/** イベントバッジの満点換算の個数（開催回数。ID 索引の長さから求める） */
+export const EVENT_BADGE_CAP = EVENT_INDEX.length;
 const STAGE_TOTAL = 4;
 /** インシデント調査のケース数（Case 01・02 + 卒業試験の Case 03）。ID 索引の長さから求める */
 const INCIDENT_TOTAL = INCIDENT_CASE_INDEX.length;
@@ -159,7 +159,7 @@ export function computeSkillSheet(input: SkillInputs, streakDays: number): Skill
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-export function buildSkillMarkdown(sheet: SkillSheet, badges: EventBadges, now: Date = new Date()): string {
+export function buildSkillMarkdown(sheet: SkillSheet, badges: EventBadges, now: Date = new Date(), secret: string[] = []): string {
   const c = sheet.counts;
   const lines: string[] = [];
   lines.push("## SecVerify 検証済みスキルシート", "");
@@ -180,6 +180,7 @@ export function buildSkillMarkdown(sheet: SkillSheet, badges: EventBadges, now: 
   const list = Object.entries(badges).sort((x, y) => y[1].at.localeCompare(x[1].at));
   if (list.length === 0) lines.push("- （まだありません）");
   for (const [, b] of list) lines.push(`- 🏅 ${b.badgeTitle}（${b.roundLabel}・${b.at.slice(0, 10)}）`);
+  for (const t of secret) lines.push(`- ${t}`);
   lines.push("", "> スコアは、ブラウザに保存された実際の学習・演習クリア実績のみから算出しています。");
   return lines.join("\n");
 }

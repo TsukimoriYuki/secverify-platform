@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { AlertTriangle, BookOpen, CheckCircle2, Eye, EyeOff, Lightbulb, Play, RotateCcw, Send, ShieldAlert, ShieldCheck, Timer, XCircle, Zap } from "lucide-react";
 import { requestNavigate } from "@/lib/appNav";
+import { ProgressiveHint } from "@/components/common/ProgressiveHint";
+import { BURP_HELP } from "@/data/hintData";
 import { BURP_SCENARIOS, type BurpProbe, type BurpScenario } from "@/data/miniBurpData";
 import {
   formatHeaders,
@@ -333,6 +335,7 @@ export function MiniBurpView({ onPass, onOpenStudy, initialIndex = 0 }: Props & 
         </div>
         <p className="text-sm leading-relaxed text-[#475569]">{sc.briefing}</p>
         <p className="text-xs text-[#0F172A]"><span className="font-semibold">ゴール：</span>{sc.goal}</p>
+        {BURP_HELP[sc.id] && <ProgressiveHint hints={BURP_HELP[sc.id]} resetKey={sc.id} />}
         <div className="flex flex-wrap items-center gap-4">
           <ol className="flex items-center gap-2 text-xs" aria-label="進行状況">
             <li className={`px-2 py-0.5 rounded-full border ${st.step === 1 ? "bg-rose-600 text-white border-rose-600" : "bg-white text-slate-500 border-slate-300"}`}>Step 1　攻撃する</li>

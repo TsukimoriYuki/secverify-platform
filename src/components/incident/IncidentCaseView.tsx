@@ -5,6 +5,7 @@ import { BookOpen, CheckCircle2, Clock, Search, XCircle } from "lucide-react";
 import { INCIDENT_CASES, type IncidentCase } from "@/data/incidentCasesData";
 import { recordLabAttempt, useLabProgress } from "@/lib/labProgress";
 import { requestNavigate } from "@/lib/appNav";
+import { loadSolved, saveSolved } from "@/lib/incidentProgress";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 interface Props {
@@ -80,7 +81,7 @@ export function IncidentCaseView({ caseId, onPass, onOpenStudy }: Props) {
   const c = INCIDENT_CASES.find((x) => x.id === caseId);
   const progress = useLabProgress();
   // 問題ごとの状態：solved（正解済み）と、直近の誤答の選択肢
-  const [solved, setSolved] = useState<Record<string, string>>({});
+  const [solved, setSolved] = useState<Record<string, string>>(() => (c ? loadSolved(c) : {}));
   const [wrong, setWrong] = useState<Record<string, string>>({});
   const [tab, setTab] = useState(0);
   if (!c) return null;
@@ -96,6 +97,7 @@ export function IncidentCaseView({ caseId, onPass, onOpenStudy }: Props) {
     if (optId === q.answer) {
       const next = { ...solved, [qid]: optId };
       setSolved(next);
+      saveSolved(c.id, next);
       setWrong((w) => {
         const rest = { ...w };
         delete rest[qid];
@@ -114,6 +116,7 @@ export function IncidentCaseView({ caseId, onPass, onOpenStudy }: Props) {
   const reset = () => {
     setSolved({});
     setWrong({});
+    saveSolved(c.id, {});
   };
 
   return (
@@ -131,9 +134,14 @@ export function IncidentCaseView({ caseId, onPass, onOpenStudy }: Props) {
         </div>
         <p className="text-sm leading-relaxed text-[#475569]">{c.brief}</p>
         <div className="flex flex-wrap items-center gap-4">
-          <span className="text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-slate-500" data-incident-progress={solvedCount}>
             進捗 {solvedCount}/{total}
           </span>
+          {solvedCount > 0 && (
+            <button type="button" onClick={reset} data-incident-reset className="text-xs text-slate-600 hover:text-rose-700 underline cursor-pointer">
+              最初からやり直す
+            </button>
+          )}
           <button type="button" onClick={() => onOpenStudy(c.relatedStudyId)} className="inline-flex items-center gap-1.5 text-xs text-[#2563EB] hover:underline cursor-pointer">
             <BookOpen className="w-3.5 h-3.5" />
             関連する講座で復習する

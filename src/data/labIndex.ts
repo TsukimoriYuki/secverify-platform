@@ -19,3 +19,6 @@ export const PATCH_INDEX: readonly string[] = [
 
 /** インシデント調査のケース ID（Case 03 は既存の卒業試験） */
 export const INCIDENT_CASE_INDEX: readonly string[] = ["case01-ato", "case02-key-leak", "case03-capstone"];
+
+/** イベント（運営チャレンジ）の ID 索引。新しい順。バッジ数の満点換算に使う（EVENT_CHALLENGES と一致することは verify-labs で検証） */
+export const EVENT_INDEX: readonly string[] = ["event-r8", "event-r7", "event-r6", "event-r5", "event-r4", "event-r3", "event-r2", "event-r1"];

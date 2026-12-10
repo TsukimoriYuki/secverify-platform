@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, XCircle, Play, RotateCcw, Lightbulb, Eye, EyeOff, ShieldAlert, Timer, BookOpen } from "lucide-react";
+import { CheckCircle2, XCircle, Play, RotateCcw, Eye, EyeOff, ShieldAlert, Timer, BookOpen } from "lucide-react";
 import { PATCH_PROBLEMS, type PatchProblem, type PatchTest } from "@/data/patchSandboxData";
 import { runInSandbox, SANDBOX_TIMEOUT_MS, type SandboxRunResult } from "@/lib/sandboxRunner";
 import { CodeEditor } from "@/components/sandbox/CodeEditor";
+import { ProgressiveHint } from "@/components/common/ProgressiveHint";
+import { PATCH_HELP } from "@/data/hintData";
 import { recordLabAttempt, useLabProgress } from "@/lib/labProgress";
 
 export interface LabPassInfo {
@@ -58,7 +60,6 @@ export function PatchSandboxView({ onPass, onOpenStudy, initialIndex = 0 }: Prop
   const [index, setIndex] = useState(() => (Number.isInteger(initialIndex) && initialIndex >= 0 && initialIndex < PATCH_PROBLEMS.length ? initialIndex : 0));
   const problem: PatchProblem = PATCH_PROBLEMS[index];
   const [codes, setCodes] = useState<Record<string, string>>({});
-  const [hints, setHints] = useState<Record<string, number>>({});
   const [showSolution, setShowSolution] = useState(false);
   const [running, setRunning] = useState(false);
   const [runs, setRuns] = useState<Record<string, SandboxRunResult | undefined>>({});
@@ -72,7 +73,6 @@ export function PatchSandboxView({ onPass, onOpenStudy, initialIndex = 0 }: Prop
   const passed = greens.filter((t) => verdict[t.id]?.ok).length;
   const allClear = run?.status === "done" && blocked === reds.length && passed === greens.length;
   const alreadyPassed = progress.patch[problem.id]?.passed === true;
-  const hintLevel = hints[problem.id] ?? 0;
 
   const runExploits = async () => {
     if (running) return;
@@ -172,15 +172,7 @@ export function PatchSandboxView({ onPass, onOpenStudy, initialIndex = 0 }: Prop
 
           <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setHints((h) => ({ ...h, [problem.id]: Math.min(3, (h[problem.id] ?? 0) + 1) }))}
-                disabled={hintLevel >= 3}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-300 text-xs text-[#0F172A] hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                <Lightbulb className="w-3.5 h-3.5" />
-                ヒント {Math.min(hintLevel + 1, 3)} / 3 を見る
-              </button>
+              <ProgressiveHint hints={PATCH_HELP[problem.id] ?? problem.hints} resetKey={problem.id} />
               <button
                 type="button"
                 onClick={() => setShowSolution((s) => !s)}
@@ -190,16 +182,6 @@ export function PatchSandboxView({ onPass, onOpenStudy, initialIndex = 0 }: Prop
                 模範解答 {showSolution ? "を隠す" : "を見る"}
               </button>
             </div>
-            {hintLevel > 0 && (
-              <ol className="space-y-1.5 text-xs leading-relaxed text-[#475569]">
-                {problem.hints.slice(0, hintLevel).map((h, i) => (
-                  <li key={i} className="rounded bg-amber-50 border border-amber-200 px-2.5 py-1.5">
-                    <span className="font-semibold text-amber-800">ヒント {i + 1}：</span>
-                    {h}
-                  </li>
-                ))}
-              </ol>
-            )}
             {showSolution && (
               <div className="space-y-2">
                 <pre className="overflow-x-auto rounded-md bg-[#0F172A] text-slate-100 text-xs leading-relaxed p-3 font-mono whitespace-pre">{problem.solution}</pre>

@@ -19,6 +19,8 @@ import { SKILL_CATEGORIES, cweCategory, type SkillCategoryId } from "@/lib/activ
 import { buildOgImagePath, buildXIntentUrl } from "@/lib/share";
 import { CopyLabel, useCopyFeedback } from "@/components/learn/StageSharedPanels";
 import { buildClaudeMd, buildMdcRule, downloadTextFile, mdcPath } from "@/lib/ruleFiles";
+import { ProgressiveHint } from "@/components/common/ProgressiveHint";
+import { prAuditHints } from "@/lib/prHints";
 
 /** 問題IDから決まる固定の並び順（毎回同じ位置に正解が来ないように） */
 function seededOrder<T>(items: T[], seed: string): T[] {
@@ -374,6 +376,7 @@ export function DailyPrAuditView({
             </span>
           </div>
           <p className="text-xs text-zinc-400 leading-relaxed max-w-4xl">{activeCase.description}</p>
+          {!state.submitted && <ProgressiveHint dark hints={prAuditHints(activeCase)} resetKey={activeCase.id} />}
         </div>
       </div>
 

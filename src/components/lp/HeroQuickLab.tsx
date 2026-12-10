@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { RotateCcw } from "lucide-react";
 
 /**
@@ -54,7 +55,10 @@ export function HeroQuickLab() {
   const price = Number(priceText.trim() === "" ? NaN : priceText);
   const tampering = Number.isFinite(price) && price < REAL_PRICE;
 
+  const [recon, setRecon] = useState(false);
+
   const send = () => {
+    setRecon(price === -1337);
     const r = patched ? patchedServer(price) : vulnerableServer(price);
     setResp(r);
     if (r.kind === "exploit") setExploited(true);
@@ -131,6 +135,14 @@ export function HeroQuickLab() {
           </button>
 
           <div aria-live="polite" className="space-y-2">
+            {recon && (
+              <div role="alert" data-recon-anomaly className="rounded-lg border border-fuchsia-400/60 bg-fuchsia-500/10 px-3 py-2 text-sm space-y-2">
+                <p className="font-semibold text-fuchsia-300">🕵️ RECON ANOMALY DETECTED — 負の価格境界（-1337）を突きました</p>
+                <Link href="/shadow-lab" data-shadow-link className="inline-flex h-8 items-center rounded-md border border-fuchsia-400/50 px-3 text-xs font-semibold text-fuchsia-200 hover:bg-fuchsia-400/10">
+                  ▶ 秘密の扉を開ける
+                </Link>
+              </div>
+            )}
             {resp && (
               <div className="rounded-lg border border-white/10 bg-sv-0 p-3 font-mono text-[12px]">
                 <div className={resp.status === 200 ? "text-emerald-300" : "text-red-300"}>

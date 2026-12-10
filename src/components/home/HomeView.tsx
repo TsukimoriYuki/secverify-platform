@@ -37,7 +37,19 @@ interface HomeViewProps {
   onOpenAudit: (id: string) => void;
 }
 
+let reconHintShown = false;
+
 export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
+  // 分析者向けの偵察ヒント（コンソール）。マウント時に 1 回だけ出す
+  useEffect(() => {
+    if (reconHintShown) return;
+    reconHintShown = true;
+    console.info(
+      "%c[SecVerify Recon]%c DevTools を開くとは良い習慣です。QuickLab で price: -1337 を試すか、/shadow-lab を覗いてみてください。",
+      "background:#0b1220;color:#22d3ee;font-weight:bold;padding:2px 6px;border-radius:3px",
+      "color:#94a3b8"
+    );
+  }, []);
   const reduced = useSyncExternalStore(subscribeMotion, getMotion, () => false);
   const templates = useMemo(() => buildThreatTemplates(), []);
   const [lines, setLines] = useState<ThreatLine[]>(() =>
