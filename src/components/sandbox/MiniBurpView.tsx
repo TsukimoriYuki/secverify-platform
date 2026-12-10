@@ -213,9 +213,9 @@ function JwtEditor({ headersText, onApply }: { headersText: string; onApply: (ne
 
 /* ------------------------------- 本体 ------------------------------- */
 
-export function MiniBurpView({ onPass, onOpenStudy }: Props) {
+export function MiniBurpView({ onPass, onOpenStudy, initialIndex = 0 }: Props & { initialIndex?: number }) {
   const progress = useLabProgress();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => (Number.isInteger(initialIndex) && initialIndex >= 0 && initialIndex < BURP_SCENARIOS.length ? initialIndex : 0));
   const [states, setStates] = useState<Record<string, ScenState>>({});
   const sc = BURP_SCENARIOS[index];
   const st = states[sc.id] ?? initialScen(sc);

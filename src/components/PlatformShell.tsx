@@ -53,6 +53,7 @@ import { CHALLENGE_ANSWERS, INCIDENT_META } from "@/data/challengeData";
 import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
 import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
 import { parseDeepLink } from "@/lib/share";
+import { useNavigateListener } from "@/lib/appNav";
 import { sanitizeActivityLog } from "@/lib/activity";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
@@ -600,6 +601,17 @@ export function PlatformShell() {
     setActiveTab("learn");
     goTop();
   };
+
+  // 用語辞書や橋渡しボタンからの遷移リクエスト（演習の該当問題・PR 監査・ステージへ）
+  useNavigateListener((a) => {
+    if (a.kind === "lab") goPractice("lab");
+    else if (a.kind === "audit") handleOpenAudit(a.id);
+    else if (a.kind === "stage") {
+      setSelectedStageId(a.id);
+      goPractice("stages");
+    } else goPractice("incident");
+    goTop();
+  });
 
   const handleStartLevelCheck = () => {
     setOpenFoundation(null);

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, AlertTriangle, Check } from "lucide-react";
 import { StudySlide, StudySlideCode } from "@/data/studyData";
 import { DiagramBlock } from "./DiagramBlock";
+import { GlossaryText } from "@/components/scaffolding/GlossaryText";
 
 interface StudySlideDeckProps {
   slides: StudySlide[];
@@ -38,14 +39,14 @@ function SlideBody({ slide }: { slide: StudySlide }) {
         <div className="flex h-full flex-col justify-center gap-4">
           <div className="text-xs font-mono text-[#2563EB]">{slide.eyebrow}</div>
           <h2 className="text-2xl md:text-3xl font-bold text-[#0F172A] leading-tight">{slide.title}</h2>
-          <p className="text-sm md:text-base text-[#475569] leading-relaxed">{slide.subtitle}</p>
+          <p className="text-sm md:text-base text-[#475569] leading-relaxed"><GlossaryText text={slide.subtitle} /></p>
           <div>
             <div className="text-xs font-semibold text-[#0F172A] mb-1.5">このスライドで身につくこと</div>
             <ul className="space-y-1.5">
               {slide.goals.map((g, i) => (
                 <li key={i} className="flex gap-2 text-sm text-[#475569] leading-relaxed">
                   <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{g}</span>
+                  <span><GlossaryText text={g} /></span>
                 </li>
               ))}
             </ul>
@@ -61,7 +62,7 @@ function SlideBody({ slide }: { slide: StudySlide }) {
               {slide.bullets.map((b, i) => (
                 <li key={i} className="flex gap-2 text-sm text-[#334155] leading-relaxed">
                   <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#2563EB]" />
-                  <span>{b}</span>
+                  <span><GlossaryText text={b} /></span>
                 </li>
               ))}
             </ul>
@@ -73,7 +74,7 @@ function SlideBody({ slide }: { slide: StudySlide }) {
       return (
         <div className="space-y-3">
           <h2 className="text-lg md:text-xl font-bold text-[#0F172A]">{slide.title}</h2>
-          {slide.summary && <p className="text-sm text-[#475569] leading-relaxed">{slide.summary}</p>}
+          {slide.summary && <p className="text-sm text-[#475569] leading-relaxed"><GlossaryText text={slide.summary} /></p>}
           <DiagramBlock diagram={slide.flow} />
         </div>
       );
@@ -87,7 +88,7 @@ function SlideBody({ slide }: { slide: StudySlide }) {
           </div>
           <p className="rounded-md bg-[#EFF6FF] border border-[#BFDBFE] px-3 py-2 text-sm text-[#1E3A8A] leading-relaxed">
             <span className="font-semibold">要点: </span>
-            {slide.takeaway}
+            <GlossaryText text={slide.takeaway} />
           </p>
         </div>
       );
@@ -100,8 +101,8 @@ function SlideBody({ slide }: { slide: StudySlide }) {
               <li key={i} className="flex gap-2.5">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-[#0F172A]">{it.point}</div>
-                  <div className="text-xs text-[#64748B] leading-relaxed">{it.detail}</div>
+                  <div className="text-sm font-semibold text-[#0F172A]"><GlossaryText text={it.point} /></div>
+                  <div className="text-xs text-[#64748B] leading-relaxed"><GlossaryText text={it.detail} /></div>
                 </div>
               </li>
             ))}
@@ -109,7 +110,7 @@ function SlideBody({ slide }: { slide: StudySlide }) {
           {slide.warning && (
             <p className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 leading-relaxed">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{slide.warning}</span>
+              <span><GlossaryText text={slide.warning} /></span>
             </p>
           )}
         </div>
@@ -201,7 +202,7 @@ export function StudySlideDeck({ slides, onFinish, finishLabel = "理解度チ�
 
       <div className="rounded-md border border-slate-200 bg-[#F8FAFC] px-4 py-3 min-h-[3.25rem]">
         <div className="text-[11px] font-semibold text-[#64748B] mb-0.5">補足・現場メモ</div>
-        <p className="text-xs leading-relaxed text-[#475569]">{slide.note ?? "このスライドの補足はありません。"}</p>
+        <p className="text-xs leading-relaxed text-[#475569]"><GlossaryText text={slide.note ?? "このスライドの補足はありません。"} /></p>
       </div>
       <p className="text-[11px] text-[#94A3B8]">← → キーでもページを送れます。</p>
     </div>

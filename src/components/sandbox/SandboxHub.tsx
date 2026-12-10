@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Code2, Network } from "lucide-react";
+import { clearPendingLab, peekPendingLab } from "@/lib/appNav";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 // 演習データ（攻撃ペイロード・ハンドラ・模範解答）は、タブを開いたときだけ別チャンクとして読み込む
@@ -18,7 +19,12 @@ interface Props {
 type Tab = "patch" | "burp";
 
 export function SandboxHub({ onPass, onOpenStudy }: Props) {
-  const [tab, setTab] = useState<Tab>("patch");
+  // 他の画面から「この問題へ」と遷移してきたときは、そのタブ・問題を開く（1 度だけ受け取る）
+  const [pending] = useState(() => peekPendingLab());
+  useEffect(() => {
+    clearPendingLab();
+  }, []);
+  const [tab, setTab] = useState<Tab>(pending?.tab ?? "patch");
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: "patch", label: "Patch Sandbox（5 問）", icon: <Code2 className="w-4 h-4" /> },
     { id: "burp", label: "ミニ Burp（3 シナリオ）", icon: <Network className="w-4 h-4" /> },
@@ -48,8 +54,8 @@ export function SandboxHub({ onPass, onOpenStudy }: Props) {
           </button>
         ))}
       </div>
-      {tab === "patch" && <PatchSandboxView onPass={onPass} onOpenStudy={onOpenStudy} />}
-      {tab === "burp" && <MiniBurpView onPass={onPass} onOpenStudy={onOpenStudy} />}
+      {tab === "patch" && <PatchSandboxView onPass={onPass} onOpenStudy={onOpenStudy} initialIndex={pending?.tab === "patch" ? pending.index : 0} />}
+      {tab === "burp" && <MiniBurpView onPass={onPass} onOpenStudy={onOpenStudy} initialIndex={pending?.tab === "burp" ? pending.index : 0} />}
     </div>
   );
 }

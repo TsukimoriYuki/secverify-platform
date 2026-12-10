@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import { StudyCode, StudyModule, StudyQuestion } from "@/data/studyData";
 import { StudySlideDeck } from "./StudySlideDeck";
 import { CapstoneLab } from "@/components/study/CapstoneLab";
+import { GlossaryText } from "@/components/scaffolding/GlossaryText";
+import { ScaffoldingPilot } from "@/components/scaffolding/ScaffoldingPilot";
 
 export interface StudyProgress {
   passed: boolean;
@@ -35,7 +37,7 @@ function CodeBlock({ code, tone }: { code: StudyCode; tone: "bad" | "good" | "pl
       <pre className="overflow-x-auto bg-[#0F172A] text-slate-100 text-xs leading-relaxed p-3 font-mono whitespace-pre">
         <code>{code.code}</code>
       </pre>
-      <p className="px-3 py-2 text-xs leading-relaxed text-[#475569] bg-white">{code.note}</p>
+      <p className="px-3 py-2 text-xs leading-relaxed text-[#475569] bg-white"><GlossaryText text={code.note} /></p>
     </div>
   );
 }
@@ -53,7 +55,7 @@ function Bullets({ items }: { items: string[] }) {
   return (
     <ul className="list-disc pl-5 space-y-1 text-sm leading-relaxed text-[#475569]">
       {items.map((t, i) => (
-        <li key={i}>{t}</li>
+        <li key={i}><GlossaryText text={t} /></li>
       ))}
     </ul>
   );
@@ -188,11 +190,13 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
           {def.concept.map((c, i) => (
             <li key={i} className="flex gap-2">
               <span className="font-mono text-xs text-[#2563EB] mt-0.5">{i + 1}</span>
-              <span>{c}</span>
+              <span><GlossaryText text={c} /></span>
             </li>
           ))}
         </ul>
       </header>
+
+      <ScaffoldingPilot id={def.id} part="hook" />
 
       {hasSlides && (
         <div className="inline-flex rounded-md border border-slate-200 bg-white p-0.5" role="tablist" aria-label="学習スタイルの切り替え">
@@ -212,12 +216,15 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
       )}
 
       {hasSlides && mode === "deck" ? (
-        <StudySlideDeck slides={def.slides!} onFinish={() => setMode("article")} finishLabel="理解度チェックへ（通常学習）" />
+        <>
+          <StudySlideDeck slides={def.slides!} onFinish={() => setMode("article")} finishLabel="理解度チェックへ（通常学習）" />
+          <ScaffoldingPilot id={def.id} part="middle" />
+        </>
       ) : (
       <>
       <div className="space-y-6 rounded-lg border border-slate-200 bg-white p-5">
         <Section title="なぜ事故は起きるのか（導入ストーリー）">
-          <p className="text-sm leading-relaxed text-[#475569] whitespace-pre-line">{def.story}</p>
+          <p className="text-sm leading-relaxed text-[#475569] whitespace-pre-line"><GlossaryText text={def.story} /></p>
         </Section>
         <Section title="頭の中の地図（Mental Model）">
           <Bullets items={def.mentalModel} />
@@ -236,12 +243,14 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
             {def.checklist.map((t, i) => (
               <li key={i} className="flex gap-2">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>{t}</span>
+                <span><GlossaryText text={t} /></span>
               </li>
             ))}
           </ul>
         </Section>
       </div>
+
+      <ScaffoldingPilot id={def.id} part="middle" />
 
       <div className="space-y-3">
         <h2 className="text-sm font-semibold text-[#0F172A]">理解度チェック</h2>
@@ -261,13 +270,13 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
 
       <section className="space-y-3 rounded-lg border border-slate-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-[#0F172A]">ミニ演習: {ex.title}</h2>
-        <p className="text-sm leading-relaxed text-[#475569] whitespace-pre-line">{ex.scenario}</p>
+        <p className="text-sm leading-relaxed text-[#475569] whitespace-pre-line"><GlossaryText text={ex.scenario} /></p>
         <CodeBlock code={ex.material} tone="plain" />
         <div>
           <div className="text-xs font-semibold text-[#0F172A] mb-1">課題</div>
           <ol className="list-decimal pl-5 space-y-1 text-sm leading-relaxed text-[#475569]">
             {ex.tasks.map((t, i) => (
-              <li key={i}>{t}</li>
+              <li key={i}><GlossaryText text={t} /></li>
             ))}
           </ol>
         </div>
@@ -297,7 +306,7 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
 
       <section className="space-y-2 border-t border-slate-200 pt-4">
         <h3 className="text-sm font-semibold text-[#0F172A]">実務でなぜ重要か</h3>
-        <p className="text-sm leading-relaxed text-[#475569]">{def.importance}</p>
+        <p className="text-sm leading-relaxed text-[#475569]"><GlossaryText text={def.importance} /></p>
         <p className="text-xs text-[#64748B]">直結するモジュール: {def.leadsTo.join(" / ")}</p>
         <div className="flex flex-wrap items-center gap-3 pt-2">
           {passed && (
@@ -319,6 +328,8 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
       )}
 
       {def.id === "s30" && <CapstoneLab onPass={onCapstonePass} />}
+
+      <ScaffoldingPilot id={def.id} part="bridge" />
 
       {relatedAudit && relatedAudit.total > 0 && relatedAudit.firstId && onOpenAudit && (
         <section className="rounded-lg border border-[#2563EB]/30 bg-blue-50/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3" aria-label="対応する PR Audit">

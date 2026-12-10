@@ -8,6 +8,7 @@ import { Stage01Lab } from "@/components/learn/Stage01Lab";
 import { Stage12Lab } from "@/components/learn/Stage12Lab";
 import { Stage21IdorLab } from "@/components/learn/Stage21IdorLab";
 import { Stage31SqliLab } from "@/components/learn/Stage31SqliLab";
+import { ScaffoldingPilot } from "@/components/scaffolding/ScaffoldingPilot";
 import { ComingSoonStageView, StageLabProps } from "@/components/learn/StageSharedPanels";
 
 interface LearnViewProps {
@@ -176,7 +177,18 @@ export function LearnView({
       {activeStage.id === "0-1" && <Stage01Lab key="0-1" {...labProps("0-1")} />}
       {activeStage.id === "1-2" && <Stage12Lab key="1-2" {...labProps("1-2")} />}
       {activeStage.id === "2-1" && <Stage21IdorLab key="2-1" {...labProps("2-1")} />}
+      {activeStage.id === "3-1" && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 space-y-4">
+          <ScaffoldingPilot id="stage-3-1" part="hook" />
+          <ScaffoldingPilot id="stage-3-1" part="middle" />
+        </div>
+      )}
       {activeStage.id === "3-1" && <Stage31SqliLab key="3-1" {...labProps("3-1")} />}
+      {activeStage.id === "3-1" && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">
+          <ScaffoldingPilot id="stage-3-1" part="bridge" />
+        </div>
+      )}
       {!activeStage.playable && (
         <ComingSoonStageView
           stage={activeStage}

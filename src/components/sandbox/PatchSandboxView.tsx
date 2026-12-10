@@ -53,9 +53,9 @@ function TestRow({ t, v, running }: { t: PatchTest; v?: { ok: boolean; detail: s
   );
 }
 
-export function PatchSandboxView({ onPass, onOpenStudy }: Props) {
+export function PatchSandboxView({ onPass, onOpenStudy, initialIndex = 0 }: Props & { initialIndex?: number }) {
   const progress = useLabProgress();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => (Number.isInteger(initialIndex) && initialIndex >= 0 && initialIndex < PATCH_PROBLEMS.length ? initialIndex : 0));
   const problem: PatchProblem = PATCH_PROBLEMS[index];
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [hints, setHints] = useState<Record<string, number>>({});
