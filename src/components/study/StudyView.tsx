@@ -21,6 +21,8 @@ interface StudyViewProps {
   /** この単元に対応する PR Audit 問題（無ければ total = 0） */
   relatedAudit?: { total: number; unsolved: number; firstId: string | null };
   onOpenAudit?: (auditId: string) => void;
+  /** 卒業演習ハンズオンに合格したとき（学習履歴へ記録する） */
+  onCapstonePass?: (score: number, max: number) => void;
 }
 
 const HINT_LABELS = ["着眼点", "確認手順", "結論のヒント"] as const;
@@ -158,7 +160,7 @@ function QuizCard({
   );
 }
 
-export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedAudit, onOpenAudit }: StudyViewProps) {
+export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedAudit, onOpenAudit, onCapstonePass }: StudyViewProps) {
   const passed = Boolean(progress?.passed);
   const [showAnswer, setShowAnswer] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
@@ -316,7 +318,7 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
       </>
       )}
 
-      {def.id === "s30" && <CapstoneLab />}
+      {def.id === "s30" && <CapstoneLab onPass={onCapstonePass} />}
 
       {relatedAudit && relatedAudit.total > 0 && relatedAudit.firstId && onOpenAudit && (
         <section className="rounded-lg border border-[#2563EB]/30 bg-blue-50/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3" aria-label="対応する PR Audit">

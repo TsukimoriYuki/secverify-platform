@@ -511,6 +511,20 @@ export function PlatformShell() {
 
   const goTop = () => window.scrollTo({ top: 0 });
 
+  /** 卒業演習ハンズオン合格を、マイページの学習履歴に残す（結果そのものは capstoneResult に保存） */
+  const handleCapstonePass = (score: number, max: number) => {
+    updatePersistedState((prev) => ({
+      ...prev,
+      activityLog: withEvent(prev, {
+        kind: "study",
+        refId: "s30",
+        cweCode: "Study",
+        title: `卒業演習ハンズオン 合格（${score} / ${max}）`,
+        result: "PASS",
+      }),
+    }));
+  };
+
   /** 指定の PR Audit 問題を開く（教育モジュールからの「対応する問題に挑戦」） */
   const handleOpenAudit = (id: string) => {
     setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
@@ -836,6 +850,7 @@ export function PlatformShell() {
               next={studyNext(openStudy)}
               relatedAudit={relatedAuditFor(openStudy)}
               onOpenAudit={handleOpenAudit}
+              onCapstonePass={handleCapstonePass}
             />
           ) : openFoundation ? (
             <FoundationView

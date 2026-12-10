@@ -31,13 +31,13 @@ export const LEVEL_QUESTIONS: LevelQuestion[] = [
     domain: "HTTP / HTTPS・TLS の基本",
     prompt: "HTTPS（TLS）の安全性について、最も適切な説明はどれか。",
     options: [
-      { text: "自己署名証明書でも通信は暗号化されるので、中間者攻撃は防げる。", isCorrect: false },
-      { text: "HTTPS のページ内で画像や script だけ http:// から読み込んでも、ページ全体の安全性には影響しない。", isCorrect: false },
-      { text: "HSTS を設定すれば、証明書の検証は不要になる。", isCorrect: false },
-      { text: "証明書の検証（ホスト名・発行元・有効期限）が通って初めて、接続先が本物だと言える。暗号化だけでは相手の正しさは保証されない。", isCorrect: true },
+      { text: "自己署名証明書でも通信は暗号化されるので、中間者攻撃の対策として十分である。", isCorrect: false },
+      { text: "ページ内の画像や script だけを http:// から読み込んでも、安全性には影響しない。", isCorrect: false },
+      { text: "HSTS を設定すれば証明書の検証は不要になるので、証明書エラーは無視してよい。", isCorrect: false },
+      { text: "証明書のホスト名・発行元・有効期限の検証が通って初めて、接続先が本物だと言える。", isCorrect: true },
     ],
     explanation: "TLS の本質は「暗号化」と「相手の認証（証明書の検証）」です。検証を省くと暗号化された先が攻撃者でも気付けません。http:// の混在コンテンツや、HTTP へのダウングレードも改ざんの入り口になるため、HSTS などで防ぎます。",
-    moduleNo: 1,
+    moduleNo: 8,
   },
   {
     id: "xss",

@@ -2,6 +2,20 @@
 
 import { useMemo, useState } from "react";
 import { CheckCircle2, XCircle, RotateCcw } from "lucide-react";
+import { saveCapstoneResult, useCapstoneResult } from "@/lib/capstoneResult";
+
+/** 決定論的なシャッフル（SSR とクライアントで順序が一致する） */
+function seededShuffle<T>(items: T[], seed: string): T[] {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    const j = h % (i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
 
 /**
  * 卒業演習（No.30）の対話型ハンズオン。
@@ -124,6 +138,18 @@ const REPORT: { section: string; hint: string; items: Item[] }[] = [
   },
 ];
 
+/* 正解が先頭に固まらないよう、選択肢を並べ替える。単一選択は「先頭が正解」にならないことも保証する */
+function shuffleQuestions(qs: Q[]): Q[] {
+  return qs.map((q) => {
+    const opts = seededShuffle(q.opts, q.id);
+    if (opts[0].ok) [opts[0], opts[opts.length - 1]] = [opts[opts.length - 1], opts[0]];
+    return { ...q, opts };
+  });
+}
+const QUESTIONS_A = shuffleQuestions(PART_A);
+const QUESTIONS_B = shuffleQuestions(PART_B);
+const REPORT_SHUFFLED = REPORT.map((sec) => ({ ...sec, items: seededShuffle(sec.items, sec.section) }));
+
 const KIND_LABEL = { fact: "事実", guess: "推測", unknown: "不明" } as const;
 
 function Choice({
@@ -166,22 +192,23 @@ function Choice({
   );
 }
 
-export function CapstoneLab() {
+export function CapstoneLab({ onPass }: { onPass?: (score: number, max: number) => void }) {
+  const saved = useCapstoneResult();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [picks, setPicks] = useState<Record<string, number>>({});
   const [facts, setFacts] = useState<Record<number, "fact" | "guess" | "unknown">>({});
   const [report, setReport] = useState<Record<string, boolean>>({});
   const [checked, setChecked] = useState<Record<1 | 2 | 3, boolean>>({ 1: false, 2: false, 3: false });
 
-  const aDone = PART_A.every((q) => picks[q.id] !== undefined) && FACT_ITEMS.every((_, i) => facts[i]);
-  const bDone = PART_B.every((q) => picks[q.id] !== undefined);
+  const aDone = QUESTIONS_A.every((q) => picks[q.id] !== undefined) && FACT_ITEMS.every((_, i) => facts[i]);
+  const bDone = QUESTIONS_B.every((q) => picks[q.id] !== undefined);
 
   const score = useMemo(() => {
-    const a = PART_A.filter((q) => picks[q.id] !== undefined && q.opts[picks[q.id]].ok).length + FACT_ITEMS.filter((f, i) => facts[i] === f.ans).length;
-    const b = PART_B.filter((q) => picks[q.id] !== undefined && q.opts[picks[q.id]].ok).length;
+    const a = QUESTIONS_A.filter((q) => picks[q.id] !== undefined && q.opts[picks[q.id]].ok).length + FACT_ITEMS.filter((f, i) => facts[i] === f.ans).length;
+    const b = QUESTIONS_B.filter((q) => picks[q.id] !== undefined && q.opts[picks[q.id]].ok).length;
     let c = 0;
     let cMax = 0;
-    for (const sec of REPORT) {
+    for (const sec of REPORT_SHUFFLED) {
       for (const it of sec.items) {
         const on = Boolean(report[`${sec.section}:${it.t}`]);
         if (it.ok) {
@@ -190,8 +217,8 @@ export function CapstoneLab() {
         } else if (on) c--; // 根拠のない記載は減点
       }
     }
-    const aMax = PART_A.length + FACT_ITEMS.length;
-    const bMax = PART_B.length;
+    const aMax = QUESTIONS_A.length + FACT_ITEMS.length;
+    const bMax = QUESTIONS_B.length;
     return { a, aMax, b, bMax, c: Math.max(0, c), cMax, total: a + b + Math.max(0, c), max: aMax + bMax + cMax };
   }, [picks, facts, report]);
 
@@ -204,6 +231,16 @@ export function CapstoneLab() {
   };
 
   const pct = Math.round((score.total / score.max) * 100);
+  // 3 パートの採点が終わった時点で、結果を保存する（合格なら学習履歴にも記録）。描画中ではなく、クリック時に行う
+  const markChecked = (n: 1 | 2 | 3) => {
+    const next = { ...checked, [n]: true };
+    setChecked(next);
+    if (next[1] && next[2] && next[3]) {
+      const passedNow = pct >= 80;
+      if (!saved?.passed && passedNow) onPass?.(score.total, score.max);
+      saveCapstoneResult({ passed: passedNow, score: score.total, max: score.max, at: new Date().toISOString() });
+    }
+  };
   const steps = [
     [1, "調査（ログ）"],
     [2, "修正方針"],
@@ -216,6 +253,13 @@ export function CapstoneLab() {
         <h2 className="text-sm font-semibold text-[#0F172A]">ハンズオン：調査 → 修正 → CSIRT 最終報告書</h2>
         <p className="text-xs text-[#64748B] mt-1">アクセスログから事故を読み解き、修正方針を選び、報告書を組み立てます。各パートの終わりに自動採点されます。</p>
       </div>
+
+      {saved?.passed && (
+        <div className="rounded-md bg-emerald-50 text-emerald-900 text-xs px-3 py-2 flex items-center gap-1.5" role="status">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          合格済み（{saved.score} / {saved.max}、{new Date(saved.at).toLocaleDateString("ja-JP")}）。何度でも挑戦し直せます。
+        </div>
+      )}
 
       <div className="flex gap-1.5" role="tablist" aria-label="ハンズオンの手順">
         {steps.map(([n, label]) => (
@@ -237,7 +281,7 @@ export function CapstoneLab() {
           <pre className="rounded-md bg-[#0B1220] text-zinc-200 text-[11px] leading-relaxed p-3 overflow-x-auto" aria-label="アクセスログ（UTC・例示用）">
             {LOG.join("\n")}
           </pre>
-          {PART_A.map((q) => (
+          {QUESTIONS_A.map((q) => (
             <Choice key={q.id} q={q} value={picks[q.id]} checked={checked[1]} onPick={(i) => setPicks((p) => ({ ...p, [q.id]: i }))} />
           ))}
           <div className="space-y-2">
@@ -271,7 +315,7 @@ export function CapstoneLab() {
             <button
               type="button"
               disabled={!aDone || checked[1]}
-              onClick={() => setChecked((c) => ({ ...c, 1: true }))}
+              onClick={() => markChecked(1)}
               className="h-9 px-4 rounded-md bg-[#0F172A] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
             >
               採点する
@@ -292,14 +336,14 @@ export function CapstoneLab() {
 
       {step === 2 && (
         <div className="space-y-5">
-          {PART_B.map((q) => (
+          {QUESTIONS_B.map((q) => (
             <Choice key={q.id} q={q} value={picks[q.id]} checked={checked[2]} onPick={(i) => setPicks((p) => ({ ...p, [q.id]: i }))} />
           ))}
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled={!bDone || checked[2]}
-              onClick={() => setChecked((c) => ({ ...c, 2: true }))}
+              onClick={() => markChecked(2)}
               className="h-9 px-4 rounded-md bg-[#0F172A] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
             >
               採点する
@@ -321,7 +365,7 @@ export function CapstoneLab() {
       {step === 3 && (
         <div className="space-y-5">
           <p className="text-xs text-[#64748B]">各セクションに載せるべき項目を選びます（根拠のない記載は減点）。選んだものが、下の「報告書プレビュー」に並びます。</p>
-          {REPORT.map((sec) => (
+          {REPORT_SHUFFLED.map((sec) => (
             <fieldset key={sec.section} className="space-y-1.5">
               <legend className="text-sm font-semibold text-[#0F172A]">
                 {sec.section} <span className="text-xs font-normal text-[#64748B]">— {sec.hint}</span>
@@ -348,7 +392,7 @@ export function CapstoneLab() {
           ))}
           <div className="rounded-md border border-slate-200 bg-[#F8FAFC] p-3 text-xs text-[#334155] space-y-1" aria-label="報告書プレビュー">
             <div className="font-semibold text-[#0F172A]">報告書プレビュー</div>
-            {REPORT.map((sec) => {
+            {REPORT_SHUFFLED.map((sec) => {
               const chosen = sec.items.filter((it) => report[`${sec.section}:${it.t}`]);
               return (
                 <div key={sec.section}>
@@ -361,7 +405,7 @@ export function CapstoneLab() {
             <button
               type="button"
               disabled={checked[3]}
-              onClick={() => setChecked((c) => ({ ...c, 3: true }))}
+              onClick={() => markChecked(3)}
               className="h-9 px-4 rounded-md bg-[#0F172A] text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
             >
               報告書を採点する

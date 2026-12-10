@@ -290,10 +290,10 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "sourceBranch": "feat/email-change-csrf",
     "targetBranch": "main",
     "filePath": "src/app/api/account/email/route.ts",
-    "hunkHeader": "@@ -0,0 +1,23 @@ import { NextRequest, NextResponse } from \"next/server\";",
-    "additions": 23,
+    "hunkHeader": "@@ -0,0 +1,35 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 35,
     "deletions": 0,
-    "description": "メールアドレスの変更 API を追加します。POST のみで、Content-Type が JSON であることと、Origin ヘッダが自社のものであることを確認します。Cookie は SameSite=Lax です。",
+    "description": "メールアドレスの変更 API を追加します。POST のみで、Content-Type が JSON であること、Origin が自社のものであること、直近の再認証（パスワード再入力）トークンが有効であることを確認します。Cookie は SameSite=Lax です。",
     "vulnerableLineNumber": 0,
     "acceptedLines": [],
     "points": 100,
@@ -302,7 +302,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweTitle": "Cross-Site Request Forgery (CSRF)",
     "isSafe": true,
     "relatedModuleId": "s10",
-    "explanation": "Origin の完全一致確認、JSON のみ受け付ける、SameSite=Lax の Cookie と、CSRF に対する多層の対策が入っています。入力は strict なスキーマで受けて pendingEmail にだけ書き込むため、承認して問題ありません。",
+    "explanation": "Origin の完全一致確認、JSON のみ受け付ける、SameSite=Lax の Cookie と、CSRF に対する多層の対策が入っています。不正な JSON は 400 で処理し、入力は strict なスキーマで受けます。メールアドレスの変更はアカウント乗っ取りに直結するため、再認証トークンの検証（verifyRecentReauth）も必須にしており、#105 の「乗っ取り直結の操作は再認証必須」と整合しています。承認して問題ありません。",
     "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
     "cursorRuleTitle": "CSRF Defense の実装を維持する",
     "cursorRuleStack": "Next.js (SameSite=Lax cookie)",
@@ -332,95 +332,155 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 5,
         "type": "add",
-        "content": ""
+        "content": "import { verifyRecentReauth } from \"@/lib/auth/reauth\";"
       },
       {
         "lineNumber": 6,
         "type": "add",
-        "content": "const APP_ORIGIN = process.env.APP_ORIGIN!; // 例: https://app.example.com"
+        "content": ""
       },
       {
         "lineNumber": 7,
         "type": "add",
-        "content": "const Body = z.object({ email: z.string().email().max(254) }).strict();"
+        "content": "const APP_ORIGIN = process.env.APP_ORIGIN!; // 例: https://app.example.com"
       },
       {
         "lineNumber": 8,
         "type": "add",
-        "content": ""
+        "content": "const Body = z.object({ email: z.string().email().max(254), reauthToken: z.string().min(1) }).strict();"
       },
       {
         "lineNumber": 9,
         "type": "add",
-        "content": "export async function POST(req: NextRequest) {"
+        "content": ""
       },
       {
         "lineNumber": 10,
         "type": "add",
-        "content": "  const session = await requireSession(req);"
+        "content": "export async function POST(req: NextRequest) {"
       },
       {
         "lineNumber": 11,
         "type": "add",
-        "content": ""
+        "content": "  const session = await requireSession(req);"
       },
       {
         "lineNumber": 12,
         "type": "add",
-        "content": "  if (req.headers.get(\"origin\") !== APP_ORIGIN) {"
+        "content": ""
       },
       {
         "lineNumber": 13,
         "type": "add",
-        "content": "    return NextResponse.json({ error: \"BAD_ORIGIN\" }, { status: 403 });"
+        "content": "  if (req.headers.get(\"origin\") !== APP_ORIGIN) {"
       },
       {
         "lineNumber": 14,
         "type": "add",
-        "content": "  }"
+        "content": "    return NextResponse.json({ error: \"BAD_ORIGIN\" }, { status: 403 });"
       },
       {
         "lineNumber": 15,
         "type": "add",
-        "content": "  if (!req.headers.get(\"content-type\")?.startsWith(\"application/json\")) {"
+        "content": "  }"
       },
       {
         "lineNumber": 16,
         "type": "add",
-        "content": "    return NextResponse.json({ error: \"UNSUPPORTED_MEDIA_TYPE\" }, { status: 415 });"
+        "content": "  if (!req.headers.get(\"content-type\")?.startsWith(\"application/json\")) {"
       },
       {
         "lineNumber": 17,
         "type": "add",
-        "content": "  }"
+        "content": "    return NextResponse.json({ error: \"UNSUPPORTED_MEDIA_TYPE\" }, { status: 415 });"
       },
       {
         "lineNumber": 18,
         "type": "add",
-        "content": "  const parsed = Body.safeParse(await req.json());"
+        "content": "  }"
       },
       {
         "lineNumber": 19,
         "type": "add",
-        "content": "  if (!parsed.success) return NextResponse.json({ error: \"INVALID\" }, { status: 400 });"
+        "content": "  let body: unknown;"
       },
       {
         "lineNumber": 20,
         "type": "add",
-        "content": ""
+        "content": "  try {"
       },
       {
         "lineNumber": 21,
         "type": "add",
-        "content": "  await db.user.update({ where: { id: session.userId }, data: { pendingEmail: parsed.data.email } });"
+        "content": "    body = await req.json();"
       },
       {
         "lineNumber": 22,
         "type": "add",
-        "content": "  return NextResponse.json({ ok: true });"
+        "content": "  } catch {"
       },
       {
         "lineNumber": 23,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"INVALID_JSON\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 24,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 25,
+        "type": "add",
+        "content": "  const parsed = Body.safeParse(body);"
+      },
+      {
+        "lineNumber": 26,
+        "type": "add",
+        "content": "  if (!parsed.success) return NextResponse.json({ error: \"INVALID\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 27,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 28,
+        "type": "add",
+        "content": "  // アカウント乗っ取りに直結する操作: パスワード再入力などで得た、直近の再認証トークンを必須にする"
+      },
+      {
+        "lineNumber": 29,
+        "type": "add",
+        "content": "  if (!(await verifyRecentReauth(session.userId, parsed.data.reauthToken))) {"
+      },
+      {
+        "lineNumber": 30,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"REAUTH_REQUIRED\" }, { status: 401 });"
+      },
+      {
+        "lineNumber": 31,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 32,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 33,
+        "type": "add",
+        "content": "  await db.user.update({ where: { id: session.userId }, data: { pendingEmail: parsed.data.email } });"
+      },
+      {
+        "lineNumber": 34,
+        "type": "add",
+        "content": "  return NextResponse.json({ ok: true });"
+      },
+      {
+        "lineNumber": 35,
         "type": "add",
         "content": "}"
       }
@@ -445,10 +505,10 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "id": "fp_3",
         "cwe": "CWE-620",
-        "label": "アカウント乗っ取り: 確認なしでメールが変わる",
-        "description": "メールの変更が、すぐに反映される。",
+        "label": "アカウント乗っ取り: 本人確認なしでメールが変わる",
+        "description": "セッションを盗まれると、メールアドレスを変えられてしまう。",
         "isCorrect": false,
-        "whyWrong": "pendingEmail に保存するだけで、確認メールを経て有効にする設計です（本 PR は保存のみ）。"
+        "whyWrong": "再認証トークン（verifyRecentReauth）が無ければ 401 になり、変更先は pendingEmail に保存するだけで確認メールを経て有効にします。セッションだけを奪われても、メールアドレスは変えられません。"
       },
       {
         "id": "lgtm",
@@ -459,6 +519,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       }
     ]
   },
+
   {
     "id": "114",
     "auditNumber": "Daily Audit #114",
@@ -581,12 +642,12 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 19,
         "type": "add",
-        "content": "  const ext = type && ALLOWED.get(type.mime);"
+        "content": "  const ext = type ? ALLOWED.get(type.mime) : undefined;"
       },
       {
         "lineNumber": 20,
         "type": "add",
-        "content": "  if (!ext) return NextResponse.json({ error: \"UNSUPPORTED_TYPE\" }, { status: 415 });"
+        "content": "  if (!type || !ext) return NextResponse.json({ error: \"UNSUPPORTED_TYPE\" }, { status: 415 });"
       },
       {
         "lineNumber": 21,
@@ -648,6 +709,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       }
     ]
   },
+
   {
     "id": "113",
     "auditNumber": "Daily Audit #113",
@@ -658,10 +720,10 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "sourceBranch": "feat/link-preview-allowlist",
     "targetBranch": "main",
     "filePath": "src/app/api/preview/route.ts",
-    "hunkHeader": "@@ -0,0 +1,27 @@ import { NextRequest, NextResponse } from \"next/server\";",
-    "additions": 27,
+    "hunkHeader": "@@ -0,0 +1,46 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 46,
     "deletions": 0,
-    "description": "リンクプレビューの取得先を、事前に登録した外部ホストの許可リストに限定します。https のみ、リダイレクトは追従せず、タイムアウトと最大サイズを設定しています。",
+    "description": "リンクプレビューの取得先を、事前に登録した外部ホストの許可リストに限定します。https のみ、リダイレクトは追従せず、タイムアウトを設定し、本文はチャンクごとに累積バイト数を監視して上限を超えたら読み取りを打ち切ります。",
     "vulnerableLineNumber": 0,
     "acceptedLines": [],
     "points": 100,
@@ -670,7 +732,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweTitle": "Server-Side Request Forgery (SSRF)",
     "isSafe": true,
     "relatedModuleId": "s18",
-    "explanation": "宛先を許可リストのホスト（https・標準ポート）に限定し、リダイレクトは追従せず、タイムアウトとサイズ上限も設定しています。任意 URL を許す設計ではないため、SSRF の懸念はなく、承認して問題ありません。",
+    "explanation": "宛先を許可リストのホスト（https・標準ポート）に限定し、リダイレクトは追従せず、タイムアウトを設定しています。さらに本文は res.body.getReader() で読みながら累積バイト数を監視し、MAX_BYTES を超えたら reader.cancel() して打ち切るため、Content-Length の偽装や chunked 応答による巨大なレスポンスでもメモリを使い切れません。任意 URL を許す設計ではないため SSRF の懸念もなく、承認して問題ありません。",
     "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
     "cursorRuleTitle": "SSRF Defense (allowlist) の実装を維持する",
     "cursorRuleStack": "Next.js (Node.js runtime)",
@@ -790,7 +852,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 23,
         "type": "add",
-        "content": "  if (!res.ok || Number(res.headers.get(\"content-length\") ?? 0) > MAX_BYTES) {"
+        "content": "  if (!res.ok || !res.body) {"
       },
       {
         "lineNumber": 24,
@@ -805,10 +867,105 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 26,
         "type": "add",
-        "content": "  return NextResponse.json({ title: extractTitle(await res.text()) });"
+        "content": "  // Content-Length は偽れる・chunked では存在しない。受信しながら累積バイト数を監視する"
       },
       {
         "lineNumber": 27,
+        "type": "add",
+        "content": "  const reader = res.body.getReader();"
+      },
+      {
+        "lineNumber": 28,
+        "type": "add",
+        "content": "  const chunks: Uint8Array[] = [];"
+      },
+      {
+        "lineNumber": 29,
+        "type": "add",
+        "content": "  let received = 0;"
+      },
+      {
+        "lineNumber": 30,
+        "type": "add",
+        "content": "  try {"
+      },
+      {
+        "lineNumber": 31,
+        "type": "add",
+        "content": "    for (;;) {"
+      },
+      {
+        "lineNumber": 32,
+        "type": "add",
+        "content": "      const { done, value } = await reader.read();"
+      },
+      {
+        "lineNumber": 33,
+        "type": "add",
+        "content": "      if (done) break;"
+      },
+      {
+        "lineNumber": 34,
+        "type": "add",
+        "content": "      received += value.byteLength;"
+      },
+      {
+        "lineNumber": 35,
+        "type": "add",
+        "content": "      if (received > MAX_BYTES) {"
+      },
+      {
+        "lineNumber": 36,
+        "type": "add",
+        "content": "        await reader.cancel();"
+      },
+      {
+        "lineNumber": 37,
+        "type": "add",
+        "content": "        throw new Error(\"RESPONSE_TOO_LARGE\");"
+      },
+      {
+        "lineNumber": 38,
+        "type": "add",
+        "content": "      }"
+      },
+      {
+        "lineNumber": 39,
+        "type": "add",
+        "content": "      chunks.push(value);"
+      },
+      {
+        "lineNumber": 40,
+        "type": "add",
+        "content": "    }"
+      },
+      {
+        "lineNumber": 41,
+        "type": "add",
+        "content": "  } catch {"
+      },
+      {
+        "lineNumber": 42,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"UNAVAILABLE\" }, { status: 502 });"
+      },
+      {
+        "lineNumber": 43,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 44,
+        "type": "add",
+        "content": "  const html = new TextDecoder().decode(Buffer.concat(chunks));"
+      },
+      {
+        "lineNumber": 45,
+        "type": "add",
+        "content": "  return NextResponse.json({ title: extractTitle(html) });"
+      },
+      {
+        "lineNumber": 46,
         "type": "add",
         "content": "}"
       }
@@ -836,7 +993,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
         "label": "DoS: 遅い・巨大な応答でリソースを占有される",
         "description": "fetch が長時間、または巨大な本文を待ち続ける。",
         "isCorrect": false,
-        "whyWrong": "5 秒のタイムアウトと、content-length の上限が設定されています。"
+        "whyWrong": "5 秒のタイムアウトに加え、本文を reader で少しずつ読みながら累積バイト数を数え、MAX_BYTES を超えたら reader.cancel() で打ち切っています。Content-Length が無い（Transfer-Encoding: chunked）応答や、ヘッダを偽る応答でもメモリを使い切りません。"
       },
       {
         "id": "lgtm",
@@ -847,6 +1004,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       }
     ]
   },
+
   {
     "id": "112",
     "auditNumber": "Daily Audit #112",
@@ -1026,8 +1184,8 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "sourceBranch": "feat/csp-nonce",
     "targetBranch": "main",
     "filePath": "src/middleware.ts",
-    "hunkHeader": "@@ -0,0 +1,22 @@ import { NextRequest, NextResponse } from \"next/server\";",
-    "additions": 22,
+    "hunkHeader": "@@ -0,0 +1,29 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 29,
     "deletions": 0,
     "description": "リクエストごとにランダムな nonce を作り、nonce つきの Content-Security-Policy を設定します。unsafe-inline / unsafe-eval は使いません。",
     "vulnerableLineNumber": 0,
@@ -1038,7 +1196,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweTitle": "Improper Neutralization of Input During Web Page Generation",
     "isSafe": true,
     "relatedModuleId": "s09",
-    "explanation": "リクエストごとに暗号論的乱数の nonce を作り、unsafe-inline・unsafe-eval を使わない CSP にしています。base-uri・object-src・frame-ancestors も制限されており、XSS の多層防御として適切です。承認してください。",
+    "explanation": "リクエストごとに暗号論的乱数の nonce を作り、unsafe-inline・unsafe-eval を使わない CSP にしています。'strict-dynamic' を併用すると、対応ブラウザは 'self' やホスト許可リストを無視し、nonce つきのスクリプトと、そこから動的に読み込まれたスクリプトだけを信頼します（'self' は未対応の古いブラウザ向けの予備です）。また matcher で _next/static などの静的アセットを middleware から除外しているのは、nonce が必要なのは HTML を返すページだけで、毎回の処理コストを避けられるためです。nonce は HTML ごとに変わるため、ページは動的に描画する必要があります。base-uri・object-src・frame-ancestors も制限されており、XSS の多層防御として適切です。承認してください。",
     "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
     "cursorRuleTitle": "XSS Defense-in-depth (CSP) の実装を維持する",
     "cursorRuleStack": "Next.js middleware",
@@ -1078,82 +1236,117 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 7,
         "type": "add",
-        "content": "    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,"
+        "content": "    // 'strict-dynamic' を併用するブラウザでは 'self' は無視される（nonce つきとその子スクリプトのみ信頼）"
       },
       {
         "lineNumber": 8,
         "type": "add",
-        "content": "    `style-src 'self' 'nonce-${nonce}'`,"
+        "content": "    // 'self' は、strict-dynamic に未対応の古いブラウザ向けのフォールバック"
       },
       {
         "lineNumber": 9,
         "type": "add",
-        "content": "    \"img-src 'self' data:\","
+        "content": "    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,"
       },
       {
         "lineNumber": 10,
         "type": "add",
-        "content": "    \"object-src 'none'\","
+        "content": "    `style-src 'self' 'nonce-${nonce}'`,"
       },
       {
         "lineNumber": 11,
         "type": "add",
-        "content": "    \"base-uri 'self'\","
+        "content": "    \"img-src 'self' data:\","
       },
       {
         "lineNumber": 12,
         "type": "add",
-        "content": "    \"frame-ancestors 'none'\","
+        "content": "    \"object-src 'none'\","
       },
       {
         "lineNumber": 13,
         "type": "add",
-        "content": "  ].join(\"; \");"
+        "content": "    \"base-uri 'self'\","
       },
       {
         "lineNumber": 14,
         "type": "add",
-        "content": ""
+        "content": "    \"frame-ancestors 'none'\","
       },
       {
         "lineNumber": 15,
         "type": "add",
-        "content": "  const headers = new Headers(req.headers);"
+        "content": "  ].join(\"; \");"
       },
       {
         "lineNumber": 16,
         "type": "add",
-        "content": "  headers.set(\"x-nonce\", nonce);"
+        "content": ""
       },
       {
         "lineNumber": 17,
         "type": "add",
-        "content": "  headers.set(\"content-security-policy\", csp);"
+        "content": "  const headers = new Headers(req.headers);"
       },
       {
         "lineNumber": 18,
         "type": "add",
-        "content": ""
+        "content": "  headers.set(\"x-nonce\", nonce);"
       },
       {
         "lineNumber": 19,
         "type": "add",
-        "content": "  const res = NextResponse.next({ request: { headers } });"
+        "content": "  headers.set(\"content-security-policy\", csp);"
       },
       {
         "lineNumber": 20,
         "type": "add",
-        "content": "  res.headers.set(\"Content-Security-Policy\", csp);"
+        "content": ""
       },
       {
         "lineNumber": 21,
         "type": "add",
-        "content": "  return res;"
+        "content": "  const res = NextResponse.next({ request: { headers } });"
       },
       {
         "lineNumber": 22,
         "type": "add",
+        "content": "  res.headers.set(\"Content-Security-Policy\", csp);"
+      },
+      {
+        "lineNumber": 23,
+        "type": "add",
+        "content": "  return res;"
+      },
+      {
+        "lineNumber": 24,
+        "type": "add",
         "content": "}"
+      },
+      {
+        "lineNumber": 25,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 26,
+        "type": "add",
+        "content": "// nonce が必要なのは、HTML を返すページだけ。静的アセットは middleware を通さない"
+      },
+      {
+        "lineNumber": 27,
+        "type": "add",
+        "content": "export const config = {"
+      },
+      {
+        "lineNumber": 28,
+        "type": "add",
+        "content": "  matcher: [{ source: \"/((?!_next/static|_next/image|favicon.ico).*)\" }],"
+      },
+      {
+        "lineNumber": 29,
+        "type": "add",
+        "content": "};"
       }
     ],
     "reasonOptions": [
@@ -1190,6 +1383,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       }
     ]
   },
+
   {
     "id": "110",
     "auditNumber": "Daily Audit #110",

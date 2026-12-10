@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "verify:pr": "node scripts/verify-pr-audit.mjs",
+    "prebuild": "npm run verify:pr"
   },
   "dependencies": {
     "cobe": "^2.2.0",
