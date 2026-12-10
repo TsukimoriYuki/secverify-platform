@@ -60,10 +60,45 @@ export interface ProgressSnapshot {
 
 /* ------------------------------ 活動イベント ------------------------------ */
 
+/** 有効な日時文字列か（NaN-NaN-NaN の元になる Invalid Date を弾く） */
+export function isValidDateString(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0 && !Number.isNaN(new Date(v).getTime());
+}
+
+const ACTIVITY_KINDS = new Set(["pr-audit", "stage", "foundation", "incident", "study"]);
+
+/** localStorage 由来の activityLog を検証し、壊れた要素・不正な日付を取り除く */
+export function sanitizeActivityLog(raw: unknown): ActivityEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ActivityEvent[] = [];
+  for (const v of raw) {
+    if (!v || typeof v !== "object") continue;
+    const e = v as Record<string, unknown>;
+    if (typeof e.id !== "string" || !isValidDateString(e.at)) continue;
+    if (typeof e.kind !== "string" || !ACTIVITY_KINDS.has(e.kind)) continue;
+    if (typeof e.refId !== "string" || typeof e.title !== "string") continue;
+    if (e.result !== "PASS" && e.result !== "MISSED") continue;
+    out.push({
+      id: e.id,
+      at: e.at,
+      kind: e.kind as ActivityEvent["kind"],
+      refId: e.refId,
+      cweCode: typeof e.cweCode === "string" ? e.cweCode : "",
+      title: e.title,
+      result: e.result,
+      ...(e.review === true ? { review: true } : {}),
+    });
+  }
+  return out;
+}
+
 function entryToEvent(e: CwePortfolioEntry): ActivityEvent | null {
+  if (typeof e?.completedAt !== "string" || typeof e.id !== "string" || typeof e.exerciseTitle !== "string") return null;
   const m = e.completedAt.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/);
   if (!m) return null;
-  const at = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5])).toISOString();
+  const when = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
+  if (Number.isNaN(when.getTime())) return null;
+  const at = when.toISOString();
   const review = e.exerciseTitle.includes("（復習）");
   const stage = e.id.match(/^cwe-live-stage-(.+)$/);
   if (stage) return { id: `legacy-${e.id}`, at, kind: "stage", refId: stage[1], cweCode: e.cweCode, title: e.exerciseTitle, result: "PASS" };
@@ -93,6 +128,7 @@ export function collectEvents(s: ProgressSnapshot): ActivityEvent[] {
 /* ------------------------------ Streak（草） ------------------------------ */
 
 export function dateKey(d: Date): string {
+  if (Number.isNaN(d.getTime())) return "";
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${m}-${day}`;
@@ -118,6 +154,7 @@ export function buildStreak(events: ActivityEvent[], today: Date, weeks = 26): S
   const counts = new Map<string, number>();
   for (const e of events) {
     const k = dateKey(new Date(e.at));
+    if (!k) continue;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
   const end = new Date(today.getFullYear(), today.getMonth(), today.getDate());

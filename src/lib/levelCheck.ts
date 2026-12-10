@@ -28,15 +28,15 @@ export interface LevelQuestion {
 export const LEVEL_QUESTIONS: LevelQuestion[] = [
   {
     id: "http",
-    domain: "HTTP / HTTPS の基本",
-    prompt: "アドレスバーに https の鍵マークが表示されているサイトについて、正しい説明はどれか。",
+    domain: "HTTP / HTTPS・TLS の基本",
+    prompt: "HTTPS（TLS）の安全性について、最も適切な説明はどれか。",
     options: [
-      { text: "運営者が信頼できることを、ブラウザが保証している。", isCorrect: false },
-      { text: "通信は暗号化されているが、サイト自体が本物・安全とは限らない。", isCorrect: true },
-      { text: "入力した情報は、どんな場合でも第三者に漏れない。", isCorrect: false },
-      { text: "このサイトを開いても、ウイルスには感染しない。", isCorrect: false },
+      { text: "自己署名証明書でも通信は暗号化されるので、中間者攻撃は防げる。", isCorrect: false },
+      { text: "HTTPS のページ内で画像や script だけ http:// から読み込んでも、ページ全体の安全性には影響しない。", isCorrect: false },
+      { text: "HSTS を設定すれば、証明書の検証は不要になる。", isCorrect: false },
+      { text: "証明書の検証（ホスト名・発行元・有効期限）が通って初めて、接続先が本物だと言える。暗号化だけでは相手の正しさは保証されない。", isCorrect: true },
     ],
-    explanation: "鍵マークは「通信が暗号化されている」ことを示すだけです。詐欺サイトにも付けられます。",
+    explanation: "TLS の本質は「暗号化」と「相手の認証（証明書の検証）」です。検証を省くと暗号化された先が攻撃者でも気付けません。http:// の混在コンテンツや、HTTP へのダウングレードも改ざんの入り口になるため、HSTS などで防ぎます。",
     moduleNo: 1,
   },
   {
@@ -44,12 +44,12 @@ export const LEVEL_QUESTIONS: LevelQuestion[] = [
     domain: "XSS・入力値の処理",
     prompt: "掲示板のコメントを dangerouslySetInnerHTML で表示している。最も適切な修正はどれか。",
     options: [
-      { text: "投稿時に「<」を含むコメントを拒否する。", isCorrect: false },
-      { text: "危険そうな単語を、画面上で非表示にする。", isCorrect: false },
-      { text: "HTML として描画せず、文字として表示する。", isCorrect: true },
-      { text: "コメントの最大文字数を短くする。", isCorrect: false },
+      { text: "投稿時に、ブラックリスト（<script> など）を除去する。", isCorrect: false },
+      { text: "フォーム側（ブラウザ）で、HTML タグを入力できないようにする。", isCorrect: false },
+      { text: "HTML として描画せず、テキストとして出力する。装飾が必要なら、許可リスト方式で無害化する。", isCorrect: true },
+      { text: "CSP を設定すれば、dangerouslySetInnerHTML のままでも十分に安全になる。", isCorrect: false },
     ],
-    explanation: "出力時に「ただの文字」として扱うのが基本です。入力の拒否や文字数制限だけでは、抜け道が残ります。",
+    explanation: "出力時に「ただの文字」として扱うのが基本です。ブラックリストは抜け道が多く、フォームの制限は API を直接叩かれると効きません。CSP は有効な多層防御ですが、原因の修正の代わりにはなりません。",
     moduleNo: 9,
   },
   {
@@ -57,38 +57,38 @@ export const LEVEL_QUESTIONS: LevelQuestion[] = [
     domain: "認証・セッション / JWT",
     prompt: "API が jwt.decode() で取り出した role が \"admin\" のとき、管理者として扱っている。この実装の問題はどれか。",
     options: [
-      { text: "decode は署名を検証しないため、偽造した値でも通ってしまう。", isCorrect: true },
-      { text: "JWT の中身は暗号化されており、decode では読めない。", isCorrect: false },
-      { text: "role は、JWT に入れてよい情報ではない。", isCorrect: false },
-      { text: "JWT の有効期限は、必ず 1 年以上にする必要がある。", isCorrect: false },
+      { text: "decode は署名を検証しないため、偽造した JWT でも admin として通ってしまう。", isCorrect: true },
+      { text: "JWT のペイロードは暗号化されているため、decode では role を読み取れない。", isCorrect: false },
+      { text: "role のような権限情報を JWT に含めること自体が、仕様で禁止されている。", isCorrect: false },
+      { text: "署名アルゴリズムを RS256 にしておけば、decode でも改ざんは検出される。", isCorrect: false },
     ],
-    explanation: "署名・期限・発行者を確認する verify を使います。decode は「読むだけ」で、信頼の根拠になりません。",
+    explanation: "署名・期限・発行者・アルゴリズムを確認する verify を使います。decode は「読むだけ」で、アルゴリズムの種類に関わらず信頼の根拠になりません。",
     moduleNo: 12,
   },
   {
     id: "authz",
     domain: "認可・アクセス制御",
-    prompt: "GET /api/orders/123 が、ログイン済みなら誰でも注文を返す。URL の番号を変えると他人の注文が見えた。原因はどれか。",
+    prompt: "GET /api/orders/123 が、ログイン済みなら誰でも注文を返す。URL の番号を変えると他人の注文が見えた。原因と対策はどれか。",
     options: [
-      { text: "ログインの仕組みが、まだ実装されていない。", isCorrect: false },
-      { text: "注文番号が、数字だけで作られている。", isCorrect: false },
-      { text: "通信が、暗号化されていない。", isCorrect: false },
-      { text: "その注文が本人のものか、サーバーで確認していない。", isCorrect: true },
+      { text: "注文番号が連番なので、推測されにくい UUID に変えれば解決する。", isCorrect: false },
+      { text: "注文の所有者がログイン中のユーザーかを、取得時にサーバーで確認していない。", isCorrect: true },
+      { text: "API にレート制限がなく、大量にアクセスできてしまうのが原因である。", isCorrect: false },
+      { text: "セッション Cookie に HttpOnly が付いていないのが原因である。", isCorrect: false },
     ],
-    explanation: "「ログイン済み（認証）」と「この注文を見てよい（認可）」は別です。取得時に所有者の条件を付けます。",
-    moduleNo: 15,
+    explanation: "「ログイン済み（認証）」と「この注文を見てよい（認可）」は別です。取得時に所有者の条件を付けます。UUID 化は推測を難しくするだけで、認可の代わりにはなりません（IDOR）。",
+    moduleNo: 11,
   },
   {
     id: "cloud",
     domain: "クラウド・秘密情報の管理",
     prompt: "クラウドのアクセスキーを、誤って公開リポジトリに push してしまった。最初にすべきことはどれか。",
     options: [
-      { text: "コミット履歴から消せば、問題は解決する。", isCorrect: false },
-      { text: "キーを無効化（ローテーション）し、利用履歴を確認する。", isCorrect: true },
-      { text: "リポジトリを非公開にして、様子を見る。", isCorrect: false },
-      { text: "気付かれにくいので、次回のリリースで直す。", isCorrect: false },
+      { text: "force push で履歴から消し、キーはそのまま使い続ける。", isCorrect: false },
+      { text: "リポジトリを非公開に戻し、不審な請求が出たら対応する。", isCorrect: false },
+      { text: "キーの権限を最小限に絞れば、無効化までは不要である。", isCorrect: false },
+      { text: "キーを直ちに無効化（ローテーション）し、利用履歴で不正利用がないかを確認する。", isCorrect: true },
     ],
-    explanation: "公開された時点で、自動の巡回に取得されている前提で動きます。履歴の削除ではなく、無効化が本体です。",
+    explanation: "公開された時点で、自動の巡回に取得されている前提で動きます。履歴の削除や非公開化では回収できず、無効化が本体です。権限の絞り込みは、その後の再発防止として行います。",
     moduleNo: 22,
   },
   {
@@ -96,12 +96,12 @@ export const LEVEL_QUESTIONS: LevelQuestion[] = [
     domain: "ログ・インシデント対応",
     prompt: "本番サーバーが侵害された疑いがある。最初の対応として最も適切なものはどれか。",
     options: [
-      { text: "すぐに再起動して、状態をきれいに戻す。", isCorrect: false },
-      { text: "不審なログを削除し、サーバーを作り直す。", isCorrect: false },
-      { text: "調べ終わるまで、周囲には知らせない。", isCorrect: false },
-      { text: "電源は切らずに隔離し、記録を取りながら報告する。", isCorrect: true },
+      { text: "調査しやすくするため、まず再起動してサービスを復旧させる。", isCorrect: false },
+      { text: "ネットワークから隔離し、ディスク・メモリ・ログを保全しながら、手順に沿って報告する。", isCorrect: true },
+      { text: "侵入に使われた脆弱性を先にパッチ適用し、その後で報告する。", isCorrect: false },
+      { text: "不審なアカウントとプロセスを全て削除し、痕跡を消してから報告する。", isCorrect: false },
     ],
-    explanation: "再起動やログ削除は証拠を失います。隔離して保全し、早期に報告するのが初動の基本です。",
+    explanation: "再起動や削除は、証拠（メモリ上の情報や侵入経路）を失います。隔離して保全し、早期に報告・連携するのが初動の基本です。パッチ適用は、保全の後に行います。",
     moduleNo: 29,
   },
 ];
@@ -211,15 +211,27 @@ export function loadLevelResult(): LevelResult | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<LevelResult>;
-    if (!p || ![1, 2, 3].includes(p.level as number) || typeof p.recommendedNo !== "number") return null;
+    const p: unknown = JSON.parse(raw);
+    if (typeof p !== "object" || p === null || Array.isArray(p)) return null;
+    const r = p as Record<string, unknown>;
+    const total = LEVEL_QUESTIONS.length;
+    const int = (v: unknown, min: number, max: number): number | null =>
+      typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : null;
+    const level = int(r.level, 1, 3);
+    const recommendedNo = int(r.recommendedNo, 0, 30);
+    const score = int(r.score, 0, total);
+    if (level === null || recommendedNo === null || score === null) return null;
+    const answeredAt =
+      typeof r.answeredAt === "string" && !Number.isNaN(new Date(r.answeredAt).getTime()) ? r.answeredAt : "";
     return {
-      level: p.level as LevelId,
-      score: Number(p.score ?? 0),
-      total: Number(p.total ?? LEVEL_QUESTIONS.length),
-      weak: Array.isArray(p.weak) ? (p.weak.filter((w) => LEVEL_QUESTIONS.some((q) => q.id === w)) as LevelDomainId[]) : [],
-      recommendedNo: p.recommendedNo,
-      answeredAt: String(p.answeredAt ?? ""),
+      level: level as LevelId,
+      score,
+      total,
+      weak: Array.isArray(r.weak)
+        ? (r.weak.filter((w) => LEVEL_QUESTIONS.some((q) => q.id === w)) as LevelDomainId[])
+        : [],
+      recommendedNo,
+      answeredAt,
     };
   } catch {
     return null;

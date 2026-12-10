@@ -32,6 +32,7 @@ import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
 import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
 import { ArrowLeft } from "lucide-react";
 import { parseDeepLink } from "@/lib/share";
+import { sanitizeActivityLog } from "@/lib/activity";
 
 const STORAGE_KEY = "secverify_platform_state_v3";
 const PLAYABLE_STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
@@ -96,6 +97,10 @@ function subscribeStore(listener: () => void) {
   };
 }
 
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 function getClientSnapshot(): PersistedState {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -105,25 +110,37 @@ function getClientSnapshot(): PersistedState {
       cachedSnapshot = DEFAULT_PERSISTED_STATE;
       return cachedSnapshot;
     }
-    const parsed = JSON.parse(raw) as Partial<PersistedState>;
+    const parsedRaw: unknown = JSON.parse(raw);
+    // 配列・null・数値などの不正な型は丸ごと既定値へ戻す（ランタイムクラッシュ防止）
+    if (!isPlainObject(parsedRaw)) {
+      cachedSnapshot = DEFAULT_PERSISTED_STATE;
+      return cachedSnapshot;
+    }
+    const parsed = parsedRaw as Partial<Record<keyof PersistedState, unknown>>;
+    const rec = <T,>(v: unknown, fallback: T): T => (isPlainObject(v) ? (v as T) : fallback);
+    const stageRaw = rec<Record<string, unknown>>(parsed.stageProgress, {});
+    const stageProgress = { ...DEFAULT_STAGE_PROGRESS };
+    for (const k of Object.keys(DEFAULT_STAGE_PROGRESS) as PlayableStageId[]) {
+      if (isPlainObject(stageRaw[k])) stageProgress[k] = { ...DEFAULT_STAGE_PROGRESS[k], ...(stageRaw[k] as object) };
+    }
     cachedSnapshot = {
-      introDismissed: Boolean(parsed.introDismissed),
-      foundationProgress: parsed.foundationProgress ?? {},
-      studyProgress: parsed.studyProgress ?? {},
-      stageProgress: {
-        ...DEFAULT_STAGE_PROGRESS,
-        ...(parsed.stageProgress ?? {}),
-      },
-      prAudits: parsed.prAudits ?? {},
-      challengeAnswers:
-        parsed.challengeAnswers ?? DEFAULT_PERSISTED_STATE.challengeAnswers,
+      introDismissed: parsed.introDismissed === true,
+      foundationProgress: rec(parsed.foundationProgress, {}),
+      studyProgress: rec(parsed.studyProgress, {}),
+      stageProgress,
+      prAudits: rec(parsed.prAudits, {}),
+      challengeAnswers: isPlainObject(parsed.challengeAnswers)
+        ? ({ ...DEFAULT_PERSISTED_STATE.challengeAnswers, ...(parsed.challengeAnswers as object) } as ChallengeAnswersState)
+        : DEFAULT_PERSISTED_STATE.challengeAnswers,
       extraCweEntries: Array.isArray(parsed.extraCweEntries)
-        ? parsed.extraCweEntries
+        ? (parsed.extraCweEntries.filter(
+            (e) => isPlainObject(e) && typeof (e as Record<string, unknown>).id === "string" && typeof (e as Record<string, unknown>).completedAt === "string",
+          ) as CwePortfolioEntry[])
         : [],
       extraCursorRules: Array.isArray(parsed.extraCursorRules)
-        ? parsed.extraCursorRules
+        ? (parsed.extraCursorRules.filter((e) => isPlainObject(e)) as unknown as CursorRuleSnippet[])
         : [],
-      activityLog: Array.isArray(parsed.activityLog) ? parsed.activityLog : [],
+      activityLog: sanitizeActivityLog(parsed.activityLog),
     };
     return cachedSnapshot;
   } catch {

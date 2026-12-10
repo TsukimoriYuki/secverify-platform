@@ -10,9 +10,11 @@ import {
   RotateCcw,
   ExternalLink,
   Download,
+  Search,
 } from "lucide-react";
 import { PR_AUDIT_CASES } from "@/data/prAuditData";
 import { PrAuditCase, PrAuditReasonOption, PrAuditState } from "@/types/platform";
+import { SKILL_CATEGORIES, cweCategory, type SkillCategoryId } from "@/lib/activity";
 import { buildOgImagePath, buildXIntentUrl } from "@/lib/share";
 import { CopyLabel, useCopyFeedback } from "@/components/learn/StageSharedPanels";
 import { buildClaudeMd, buildMdcRule, downloadTextFile, mdcPath } from "@/lib/ruleFiles";
@@ -137,6 +139,24 @@ export function DailyPrAuditView({
   const reviewOnly = state.passed && Boolean(state.answerRevealed);
   const ruleSource = ruleSourceFor(activeCase);
 
+  // ---- 一覧の絞り込み（ID/キーワード検索・カテゴリ・未解答のみ） ----
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<SkillCategoryId | "all">("all");
+  const [unsolvedOnly, setUnsolvedOnly] = useState(false);
+  const filteredCases = useMemo(() => {
+    const q = query.trim().toLowerCase().replace(/^#/, "");
+    return PR_AUDIT_CASES.filter((c) => {
+      if (category !== "all" && cweCategory(c.cweCode) !== category) return false;
+      if (unsolvedOnly && prAudits[c.id]?.passed) return false;
+      if (!q) return true;
+      return [c.id, c.cweCode, c.cweShort, c.prTitle, c.filePath, c.prNumber]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+  }, [query, category, unsolvedOnly, prAudits]);
+  const filtering = query.trim() !== "" || category !== "all" || unsolvedOnly;
+
   const passedTotalCount = PR_AUDIT_CASES.filter((c) => prAudits[c.id]?.passed).length;
 
   const ogPath = buildOgImagePath({ kind: "audit", auditId: activeCase.id });
@@ -189,9 +209,64 @@ export function DailyPrAuditView({
     <div className="min-h-[calc(100vh-48px)] bg-sv-0 text-zinc-200">
       {/* アーカイブ選択（ファイルタブ風） */}
       <div className="bg-sv-1 border-b border-white/10">
+        {/* 絞り込み: 70 問から目的の問題へすぐ移動できるように */}
+        <div className="max-w-[1500px] mx-auto px-3 sm:px-5 py-2 flex flex-wrap items-center gap-2 border-b border-white/[0.06]">
+          <label className="relative flex-1 min-w-[10rem] sm:flex-none sm:w-64">
+            <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" strokeWidth={2} />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="ID・CWE・キーワードで検索"
+              aria-label="PR 監査をキーワードまたは ID で検索"
+              className="w-full h-8 pl-8 pr-2 rounded-md bg-sv-0 border border-white/12 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400/60"
+            />
+          </label>
+          <select
+            value={category}
+            onChange={(e) => setCategory(e.target.value as SkillCategoryId | "all")}
+            aria-label="カテゴリで絞り込み"
+            className="h-8 px-2 rounded-md bg-sv-0 border border-white/12 text-xs text-zinc-200 focus:outline-none focus:border-sky-400/60 cursor-pointer"
+          >
+            <option value="all">すべてのカテゴリ</option>
+            {SKILL_CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <label className="inline-flex items-center gap-1.5 h-8 px-2 text-xs text-zinc-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={unsolvedOnly}
+              onChange={(e) => setUnsolvedOnly(e.target.checked)}
+              className="accent-sky-400"
+            />
+            未解答のみ
+          </label>
+          <span className="font-mono text-[11px] text-zinc-500 tabular-nums" aria-live="polite">
+            {filteredCases.length} / {PR_AUDIT_CASES.length} 件
+          </span>
+          {filtering && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery("");
+                setCategory("all");
+                setUnsolvedOnly(false);
+              }}
+              className="h-8 px-2 text-xs text-sky-300 hover:text-sky-200 cursor-pointer"
+            >
+              条件をクリア
+            </button>
+          )}
+        </div>
         <div className="max-w-[1500px] mx-auto px-3 sm:px-5 flex items-center justify-between gap-4 overflow-x-auto dark-scroll">
           <div className="flex items-center h-10">
-            {PR_AUDIT_CASES.map((item) => {
+            {filteredCases.length === 0 && (
+              <span className="px-3 text-xs text-zinc-500">条件に合う問題がありません。</span>
+            )}
+            {filteredCases.map((item) => {
               const isSelected = item.id === activeCase.id;
               const isPassed = Boolean(prAudits[item.id]?.passed);
               return (

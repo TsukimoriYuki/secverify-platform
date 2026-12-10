@@ -5,7 +5,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "107",
     "auditNumber": "Daily Audit #107",
-    "dateLabel": "2027-02-13",
+    "dateLabel": "2026-12-10",
     "prNumber": "#1527",
     "prTitle": "feat(assistant): let the support agent act on tickets with tools",
     "author": "w-kimura",
@@ -223,7 +223,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "106",
     "auditNumber": "Daily Audit #106",
-    "dateLabel": "2027-02-12",
+    "dateLabel": "2026-12-09",
     "prNumber": "#1526",
     "prTitle": "infra(exports): publish customer CSV exports via public bucket policy",
     "author": "i-tanabe",
@@ -234,17 +234,16 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "additions": 25,
     "deletions": 0,
     "description": "顧客向けに生成した CSV エクスポートを、メールのリンクから認証なしでダウンロードできるよう、exports/ 配下を公開読み取りにするインフラ定義を追加しました。ファイル名は exports/<顧客コード>-<日付>.csv です。リンクを開くだけで保存でき、一覧表示でファイルを探すこともできます。",
-    "vulnerableLineNumber": 22,
+    "vulnerableLineNumber": 21,
     "acceptedLines": [
       9,
-      21,
-      22
+      21
     ],
     "points": 140,
     "cweCode": "CWE-732",
     "cweShort": "S3 バケットの公開設定ミス・キー列挙",
     "cweTitle": "Incorrect Permission Assignment for Critical Resource (Public Bucket Policy, Listable Keys)",
-    "explanation": "9 行目の `block_public_policy = false` で、公開ポリシーを許可するブロック設定の保護が外され、22 行目で `Principal = \"*\"` に `s3:GetObject` と `s3:ListBucket` が付与されています。`ListBucket` はバケットの ARN を対象にするため、`exports/` 配下に限らずバケット全体のキー一覧を、認証なしで誰でも取得できます。キー名も `<顧客コード>-<日付>.csv` と推測しやすく、顧客の個人情報を含む CSV が全て取得されます。URL を知らなければ安全という前提は成り立ちません。対策は、パブリックアクセスブロックを全て有効にし、バケットは非公開のまま CloudFront（OAC）経由か短い有効期限の署名付き URL で配布すること、キーを推測不能な UUID にすること、`ListBucket` を公開しないことです。",
+    "explanation": "9 行目の `block_public_policy = false` で、公開ポリシーを許可するブロック設定の保護が外され、21 行目で `Principal = \"*\"` に `s3:GetObject` と `s3:ListBucket` が付与されています。`ListBucket` はバケットの ARN を対象にするため、`exports/` 配下に限らずバケット全体のキー一覧を、認証なしで誰でも取得できます。キー名も `<顧客コード>-<日付>.csv` と推測しやすく、顧客の個人情報を含む CSV が全て取得されます。URL を知らなければ安全という前提は成り立ちません。対策は、パブリックアクセスブロックを全て有効にし、バケットは非公開のまま CloudFront（OAC）経由か短い有効期限の署名付き URL で配布すること、キーを推測不能な UUID にすること、`ListBucket` を公開しないことです。",
     "safeReplacementCode": "# 安全な実装: 公開をブロックし、CloudFront（OAC）経由の読み取りだけを許可する\nresource \"aws_s3_bucket_public_access_block\" \"exports\" {\n  bucket                  = aws_s3_bucket.exports.id\n  block_public_acls       = true\n  block_public_policy     = true\n  ignore_public_acls      = true\n  restrict_public_buckets = true\n}\n\ndata \"aws_iam_policy_document\" \"exports_cdn_read\" {\n  statement {\n    sid       = \"AllowCloudFrontServicePrincipalRead\"\n    effect    = \"Allow\"\n    actions   = [\"s3:GetObject\"] # ListBucket は付与しない\n    resources = [join(\"/\", [aws_s3_bucket.exports.arn, \"exports/*\"])]\n\n    principals {\n      type        = \"Service\"\n      identifiers = [\"cloudfront.amazonaws.com\"]\n    }\n    condition {\n      test     = \"StringEquals\"\n      variable = \"AWS:SourceArn\"\n      values   = [aws_cloudfront_distribution.exports.arn] # このディストリビューションからのみ\n    }\n  }\n}\n\nresource \"aws_s3_bucket_policy\" \"exports\" {\n  bucket     = aws_s3_bucket.exports.id\n  policy     = data.aws_iam_policy_document.exports_cdn_read.json\n  depends_on = [aws_s3_bucket_public_access_block.exports]\n}\n# アプリ側: キーは exports/<uuid>.csv の推測不能な値にし、顧客ごとの認可を行ったうえで\n# CloudFront の署名付き URL（短い有効期限）を発行する。",
     "cursorRuleTitle": "Keep Data Buckets Private and Serve Through a Controlled Edge",
     "cursorRuleStack": "Terraform / AWS S3 / CloudFront",
@@ -355,13 +354,13 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "lineNumber": 21,
         "type": "add",
-        "content": "      Principal = \"*\""
+        "content": "      Principal = \"*\"",
+        "isVulnerable": true
       },
       {
         "lineNumber": 22,
         "type": "add",
-        "content": "      Action    = [\"s3:GetObject\", \"s3:ListBucket\"]",
-        "isVulnerable": true
+        "content": "      Action    = [\"s3:GetObject\", \"s3:ListBucket\"]"
       },
       {
         "lineNumber": 23,
@@ -422,7 +421,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "105",
     "auditNumber": "Daily Audit #105",
-    "dateLabel": "2027-02-11",
+    "dateLabel": "2026-12-08",
     "prNumber": "#1525",
     "prTitle": "feat(admin): add bulk user deletion to admin console",
     "author": "g-inoue",
@@ -570,7 +569,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "104",
     "auditNumber": "Daily Audit #104",
-    "dateLabel": "2027-02-10",
+    "dateLabel": "2026-12-07",
     "prNumber": "#1524",
     "prTitle": "ci: deploy preview environments for pull requests from forks",
     "author": "u-miyazaki",
@@ -763,7 +762,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "103",
     "auditNumber": "Daily Audit #103",
-    "dateLabel": "2027-02-09",
+    "dateLabel": "2026-12-06",
     "prNumber": "#1523",
     "prTitle": "feat(admin): add one-click customer CSV export button",
     "author": "p-saito",
@@ -970,7 +969,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "102",
     "auditNumber": "Daily Audit #102",
-    "dateLabel": "2027-02-08",
+    "dateLabel": "2026-12-05",
     "prNumber": "#1522",
     "prTitle": "feat(checkout): create Stripe Checkout session from cart items",
     "author": "l-endo",
@@ -1218,7 +1217,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "101",
     "auditNumber": "Daily Audit #101",
-    "dateLabel": "2027-02-07",
+    "dateLabel": "2026-12-04",
     "prNumber": "#1521",
     "prTitle": "feat(payments): verify HMAC signature on incoming payment webhooks",
     "author": "o-sakai",
@@ -1376,7 +1375,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "100",
     "auditNumber": "Daily Audit #100",
-    "dateLabel": "2027-02-06",
+    "dateLabel": "2026-12-03",
     "prNumber": "#1520",
     "prTitle": "feat(reports): add bulk invoice summary endpoint for selected rows",
     "author": "c-ueda",
@@ -1564,7 +1563,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "099",
     "auditNumber": "Daily Audit #099",
-    "dateLabel": "2027-02-05",
+    "dateLabel": "2026-12-02",
     "prNumber": "#1519",
     "prTitle": "feat(teams): accept team invitation via emailed link",
     "author": "j-morita",
@@ -1717,7 +1716,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "098",
     "auditNumber": "Daily Audit #098",
-    "dateLabel": "2027-02-04",
+    "dateLabel": "2026-12-01",
     "prNumber": "#1518",
     "prTitle": "feat(auth): add email-based MFA code verification endpoint",
     "author": "e-hayashi",
@@ -1894,7 +1893,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "097",
     "auditNumber": "Daily Audit #097",
-    "dateLabel": "2027-02-03",
+    "dateLabel": "2026-11-30",
     "prNumber": "#1517",
     "prTitle": "feat(security): encrypt personal fields at rest with AES-256-CBC",
     "author": "n-okada",
@@ -2037,7 +2036,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "096",
     "auditNumber": "Daily Audit #096",
-    "dateLabel": "2027-02-02",
+    "dateLabel": "2026-11-29",
     "prNumber": "#1516",
     "prTitle": "feat(pricing): let tenant admins define discount conditions as expressions",
     "author": "d-takeda",
@@ -2204,7 +2203,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "095",
     "auditNumber": "Daily Audit #095",
-    "dateLabel": "2027-02-01",
+    "dateLabel": "2026-11-28",
     "prNumber": "#1515",
     "prTitle": "feat(import): extract customer-provided tar archives into workspace",
     "author": "r-yamashita",
@@ -2442,7 +2441,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "094",
     "auditNumber": "Daily Audit #094",
-    "dateLabel": "2027-01-31",
+    "dateLabel": "2026-11-27",
     "prNumber": "#1514",
     "prTitle": "feat(realtime): add authenticated WebSocket endpoint for dashboard actions",
     "author": "t-kawai",
@@ -2615,7 +2614,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "093",
     "auditNumber": "Daily Audit #093",
-    "dateLabel": "2027-01-30",
+    "dateLabel": "2026-11-26",
     "prNumber": "#1513",
     "prTitle": "feat(uploads): issue presigned PUT URL for direct-to-S3 avatar upload",
     "author": "h-matsuda",
@@ -2783,7 +2782,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "092",
     "auditNumber": "Daily Audit #092",
-    "dateLabel": "2027-01-29",
+    "dateLabel": "2026-11-25",
     "prNumber": "#1512",
     "prTitle": "feat(auth): support key rotation with kid header in JWT verification",
     "author": "s-fujita",
@@ -2925,7 +2924,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "091",
     "auditNumber": "Daily Audit #091",
-    "dateLabel": "2027-01-28",
+    "dateLabel": "2026-11-24",
     "prNumber": "#1511",
     "prTitle": "feat(auth): add Sign in with partner IdP (SPA client)",
     "author": "y-kondo",
@@ -3163,7 +3162,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "090",
     "auditNumber": "Daily Audit #090",
-    "dateLabel": "2027-01-27",
+    "dateLabel": "2026-11-23",
     "prNumber": "#1510",
     "prTitle": "feat(graphql): expose apiKeys on User type for settings page",
     "author": "a-nakamura",
@@ -3305,7 +3304,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "089",
     "auditNumber": "Daily Audit #089",
-    "dateLabel": "2027-01-26",
+    "dateLabel": "2026-11-22",
     "prNumber": "#1509",
     "prTitle": "feat(invoices): import supplier invoices from XML upload",
     "author": "m-sasaki",
@@ -3477,7 +3476,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "088",
     "auditNumber": "Daily Audit #088",
-    "dateLabel": "2027-01-25",
+    "dateLabel": "2026-11-21",
     "prNumber": "#1508",
     "prTitle": "feat(webhooks): validate destination before delivering webhooks",
     "author": "k-ishida",
@@ -3644,7 +3643,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "087",
     "auditNumber": "Daily Audit #087",
-    "dateLabel": "2027-01-24",
+    "dateLabel": "2026-11-20",
     "prNumber": "#1628",
     "prTitle": "feat(billing): add invoice and identity document upload endpoint",
     "author": "m-nakamura",
@@ -3811,7 +3810,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "086",
     "auditNumber": "Daily Audit #086",
-    "dateLabel": "2027-01-23",
+    "dateLabel": "2026-11-19",
     "prNumber": "#1624",
     "prTitle": "feat(checkout): add multi-course cart checkout endpoint",
     "author": "m-ito",
@@ -3988,7 +3987,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "085",
     "auditNumber": "Daily Audit #085",
-    "dateLabel": "2027-01-22",
+    "dateLabel": "2026-11-18",
     "prNumber": "#1620",
     "prTitle": "feat(auth): add RS256 JWT verification for user profile endpoint",
     "author": "m-ito",
@@ -4174,7 +4173,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "084",
     "auditNumber": "Daily Audit #084",
-    "dateLabel": "2027-01-21",
+    "dateLabel": "2026-11-17",
     "prNumber": "#1616",
     "prTitle": "feat(auth): attach user to existing session cookie after login",
     "author": "m-ito",
@@ -4371,7 +4370,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "083",
     "auditNumber": "Daily Audit #083",
-    "dateLabel": "2027-01-20",
+    "dateLabel": "2026-11-16",
     "prNumber": "#1612",
     "prTitle": "feat(auth): add forgot-password request endpoint",
     "author": "m-ito",
@@ -4382,16 +4381,17 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "additions": 22,
     "deletions": 0,
     "description": "パスワードリセット要求 API を追加します。メール送信処理とリセットトークン生成を組み込み済みで、未登録メールアドレスに対しては明確なエラーメッセージを返す設計になっています。",
-    "vulnerableLineNumber": 18,
+    "vulnerableLineNumber": 19,
     "acceptedLines": [
-      16,
-      18
+      18,
+      19,
+      22
     ],
     "points": 100,
     "cweCode": "CWE-204",
     "cweShort": "Observable Response Discrepancy",
     "cweTitle": "Observable Response Discrepancy",
-    "explanation": "15行目で `user` が `null` の場合のみ 16行目で `status: 404` と `\"このメールアドレスは登録されていません\"` を返しています。一方、19行目では登録済みユーザーに対して `status: 200` と `\"送信しました\"` を返すため、応答ステータスとメッセージの差からメールアドレスの登録有無を判別できます。攻撃者は POST リクエストを大量に送信することで、顧客メールアドレスの有効性を列挙できます。",
+    "explanation": "18行目で `user` が `null` の場合のみ 19行目で `status: 404` と `\"このメールアドレスは登録されていません\"` を返しています。一方、22行目では登録済みユーザーに対して `status: 200` と `\"送信しました\"` を返すため、応答ステータスとメッセージの差からメールアドレスの登録有無を判別できます。攻撃者は POST リクエストを大量に送信することで、顧客メールアドレスの有効性を列挙できます。",
     "safeReplacementCode": "import { NextRequest, NextResponse } from \"next/server\";\nimport { z } from \"zod\";\nimport { db } from \"@/lib/db\";\nimport { sendPasswordResetEmail } from \"@/lib/email\";\n\nconst schema = z.object({\n  email: z.string().email().max(254),\n});\n\nconst genericResponse = {\n  message: \"メールを送信しました。登録済みであれば、リセットリンクをお送りします。\",\n};\n\nexport async function POST(req: NextRequest) {\n  const body = await req.json().catch(() => null);\n  const parsed = schema.safeParse(body);\n\n  if (!parsed.success) {\n    return NextResponse.json(genericResponse, { status: 200 });\n  }\n\n  const { email } = parsed.data;\n  const user = await db.user.findUnique({\n    where: { email },\n    select: { id: true, email: true },\n  });\n\n  if (user) {\n    await sendPasswordResetEmail(user.email);\n  }\n\n  return NextResponse.json(genericResponse, { status: 200 });\n}",
     "cursorRuleTitle": "Forgot Password: Constant Response Shape",
     "cursorRuleStack": "Next.js App Router / Prisma / Zod",
@@ -4486,13 +4486,13 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "type": "add",
         "content": "  if (!user) {",
-        "lineNumber": 18,
-        "isVulnerable": true
+        "lineNumber": 18
       },
       {
         "type": "add",
         "content": "    return NextResponse.json({ error: \"このメールアドレスは登録されていません\" }, { status: 404 });",
-        "lineNumber": 19
+        "lineNumber": 19,
+        "isVulnerable": true
       },
       {
         "type": "add",
@@ -4548,7 +4548,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "082",
     "auditNumber": "Daily Audit #082",
-    "dateLabel": "2027-01-19",
+    "dateLabel": "2026-11-15",
     "prNumber": "#1608",
     "prTitle": "feat(api): add workspace usage summary endpoint for admin dashboard",
     "author": "m-ito",
@@ -4726,7 +4726,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "081",
     "auditNumber": "Daily Audit #081",
-    "dateLabel": "2027-01-18",
+    "dateLabel": "2026-11-14",
     "prNumber": "#1604",
     "prTitle": "feat(api): add internal user list endpoint for admin dashboard",
     "author": "m-ito",
@@ -4892,7 +4892,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "080",
     "auditNumber": "Daily Audit #080",
-    "dateLabel": "2027-01-17",
+    "dateLabel": "2026-11-13",
     "prNumber": "#1600",
     "prTitle": "feat(scoring): add custom score formula preview endpoint",
     "author": "m-ito",
@@ -4912,8 +4912,8 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-95",
     "cweShort": "Eval Injection",
     "cweTitle": "Eval Injection: Improper Neutralization of Special Elements used in an Dynamically Evaluated Code Statement",
-    "explanation": "17行目で `body.formula` を `new Function(\"score\", `return ${body.formula}`)` のテンプレートリテラルへ直接埋め込んでいます。8行目のZod検証は長さだけを見ており、JavaScript式としてのホワイトリスト検証やAST解析を行っていません。攻撃者は `formula` に `process.exit(1)` や `require(\"child_process\").execSync(\"id\")` 相当の文字列を渡すことで、Next.jsサーバープロセス内で任意コードを実行可能になり、環境変数やDB接続情報を窃取できます。",
-    "safeReplacementCode": "// 安全な実装: 許可された数値演算・比較・論理演算のみをASTで検証し、new Functionは使わない\nimport { parseExpressionAt } from \"acorn\";\n\nconst ALLOWED_NODES = new Set([\n  \"Identifier\",\n  \"Literal\",\n  \"UnaryExpression\",\n  \"BinaryExpression\",\n  \"LogicalExpression\",\n  \"ConditionalExpression\",\n  \"CallExpression\",\n  \"MemberExpression\",\n]);\n\nconst ALLOWED_IDENTIFIERS = new Set([\"score\", \"Math\"]);\nconst ALLOWED_METHODS = new Set([\"min\", \"max\", \"round\", \"floor\", \"ceil\", \"abs\"]);\n\nfunction validateFormula(formula: string): boolean {\n  try {\n    const expr = parseExpressionAt(formula, 0, { ecmaVersion: 2022 });\n    let valid = true;\n    const walk = (node: any) => {\n      if (!node || typeof node !== \"object\") return;\n      if (!ALLOWED_NODES.has(node.type)) valid = false;\n      if (node.type === \"Identifier\" && !ALLOWED_IDENTIFIERS.has(node.name)) valid = false;\n      if (node.type === \"MemberExpression\" && node.property?.type === \"Identifier\" && !ALLOWED_METHODS.has(node.property.name)) valid = false;\n      if (node.type === \"CallExpression\" && node.callee?.type === \"MemberExpression\" && node.callee.object?.name !== \"Math\") valid = false;\n      for (const key of Object.keys(node)) {\n        if (key === \"loc\" || key === \"start\" || key === \"end\") continue;\n        const child = node[key];\n        if (Array.isArray(child)) child.forEach(walk);\n        else if (child && typeof child === \"object\") walk(child);\n      }\n    };\n    walk(expr);\n    return valid;\n  } catch {\n    return false;\n  }\n}\n\nfunction evaluateFormula(expr: any, score: number): number {\n  switch (expr.type) {\n    case \"Identifier\":\n      if (expr.name === \"score\") return score;\n      if (expr.name === \"Math\") return Math;\n      throw new Error(\"INVALID_IDENTIFIER\");\n    case \"Literal\":\n      if (typeof expr.value === \"number\") return expr.value;\n      throw new Error(\"INVALID_LITERAL\");\n    case \"UnaryExpression\":\n      if (expr.operator === \"-\") return -evaluateFormula(expr.argument, score);\n      if (expr.operator === \"+\") return +evaluateFormula(expr.argument, score);\n      throw new Error(\"INVALID_UNARY_OPERATOR\");\n    case \"BinaryExpression\": {\n      const left = evaluateFormula(expr.left, score);\n      const right = evaluateFormula(expr.right, score);\n      switch (expr.operator) {\n        case \"+\": return left + right;\n        case \"-\": return left - right;\n        case \"*\": return left * right;\n        case \"/\": return left / right;\n        case \"%\": return left % right;\n        case \"**\": return left ** right;\n        case \"<\": return left < right ? 1 : 0;\n        case \"<=\": return left <= right ? 1 : 0;\n        case \">\": return left > right ? 1 : 0;\n        case \">=\": return left >= right ? 1 : 0;\n        case \"==\": return left == right ? 1 : 0;\n        case \"!=\": return left != right ? 1 : 0;\n        case \"===\": return left === right ? 1 : 0;\n        case \"!==\": return left !== right ? 1 : 0;\n        default: throw new Error(\"INVALID_BINARY_OPERATOR\");\n      }\n    }\n    case \"LogicalExpression\": {\n      const left = evaluateFormula(expr.left, score);\n      const right = evaluateFormula(expr.right, score);\n      if (expr.operator === \"&&\") return left && right;\n      if (expr.operator === \"||\") return left || right;\n      if (expr.operator === \"??\") return left ?? right;\n      throw new Error(\"INVALID_LOGICAL_OPERATOR\");\n    }\n    case \"ConditionalExpression\": {\n      const test = evaluateFormula(expr.test, score);\n      return test ? evaluateFormula(expr.consequent, score) : evaluateFormula(expr.alternate, score);\n    }\n    case \"MemberExpression\": {\n      if (expr.object?.type !== \"Identifier\" || expr.object.name !== \"Math\") throw new Error(\"INVALID_MEMBER_OBJECT\");\n      if (expr.property?.type !== \"Identifier\" || !ALLOWED_METHODS.has(expr.property.name)) throw new Error(\"INVALID_MEMBER_PROPERTY\");\n      return (Math as any)[expr.property.name];\n    }\n    case \"CallExpression\": {\n      if (expr.callee?.type !== \"MemberExpression\") throw new Error(\"INVALID_CALL_CALLEE\");\n      const fn = evaluateFormula(expr.callee, score);\n      if (typeof fn !== \"function\") throw new Error(\"INVALID_CALL_TARGET\");\n      const args = expr.arguments.map((arg: any) => evaluateFormula(arg, score));\n      return fn(...args);\n    }\n    default:\n      throw new Error(\"INVALID_NODE\");\n  }\n}\n\nif (!validateFormula(body.formula)) {\n  return NextResponse.json({ error: \"INVALID_FORMULA\" }, { status: 400 });\n}\n\ntry {\n  const expr = parseExpressionAt(body.formula, 0, { ecmaVersion: 2022 });\n  const result = evaluateFormula(expr, body.score);\n  return NextResponse.json({ ruleId: body.ruleId, result });\n} catch {\n  return NextResponse.json({ error: \"INVALID_FORMULA\" }, { status: 400 });\n}",
+    "explanation": "17行目で `body.formula` を `new Function(\"score\", `return ${body.formula}`)` のテンプレートリテラルへ直接埋め込んでいます。8行目のZod検証は長さだけを見ており、JavaScript式としてのホワイトリスト検証やAST解析を行っていません。攻撃者は `formula` に `process.exit(1)` や `require(\"child_process\").execSync(\"id\")` 相当の文字列を渡すことで、Next.jsサーバープロセス内で任意コードを実行可能になり、環境変数やDB接続情報を窃取できます。 修正例では、式全体を読み切ったか(expr.end)の確認と、ブラケット記法(computed)の拒否を加え、許可リストの抜け道を塞いでいます。",
+    "safeReplacementCode": "// 安全な実装: 許可された数値演算・比較・論理演算のみをASTで検証し、new Functionは使わない\nimport { parseExpressionAt } from \"acorn\";\n\nconst ALLOWED_NODES = new Set([\n  \"Identifier\",\n  \"Literal\",\n  \"UnaryExpression\",\n  \"BinaryExpression\",\n  \"LogicalExpression\",\n  \"ConditionalExpression\",\n  \"CallExpression\",\n  \"MemberExpression\",\n]);\n\nconst ALLOWED_IDENTIFIERS = new Set([\"score\", \"Math\"]);\nconst ALLOWED_METHODS = new Set([\"min\", \"max\", \"round\", \"floor\", \"ceil\", \"abs\"]);\n\nfunction validateFormula(formula: string): boolean {\n  try {\n    const expr = parseExpressionAt(formula, 0, { ecmaVersion: 2022 });\n    // parseExpressionAt は先頭の式だけを読むため、後ろに連結された文字列(例: \"1; evil()\")を拒否する\n    if (expr.end !== formula.length) return false;\n    let valid = true;\n    const walk = (node: any) => {\n      if (!node || typeof node !== \"object\") return;\n      if (!ALLOWED_NODES.has(node.type)) valid = false;\n      if (node.type === \"Identifier\" && !ALLOWED_IDENTIFIERS.has(node.name)) valid = false;\n      // obj[\"constructor\"] のようなブラケット記法(computed)は許可リストをすり抜けるため拒否する\n      if (node.type === \"MemberExpression\" && (node.computed === true || node.property?.type !== \"Identifier\" || !ALLOWED_METHODS.has(node.property.name))) valid = false;\n      if (node.type === \"CallExpression\" && node.callee?.type === \"MemberExpression\" && node.callee.object?.name !== \"Math\") valid = false;\n      for (const key of Object.keys(node)) {\n        if (key === \"loc\" || key === \"start\" || key === \"end\") continue;\n        const child = node[key];\n        if (Array.isArray(child)) child.forEach(walk);\n        else if (child && typeof child === \"object\") walk(child);\n      }\n    };\n    walk(expr);\n    return valid;\n  } catch {\n    return false;\n  }\n}\n\nfunction evaluateFormula(expr: any, score: number): number {\n  switch (expr.type) {\n    case \"Identifier\":\n      if (expr.name === \"score\") return score;\n      if (expr.name === \"Math\") return Math;\n      throw new Error(\"INVALID_IDENTIFIER\");\n    case \"Literal\":\n      if (typeof expr.value === \"number\") return expr.value;\n      throw new Error(\"INVALID_LITERAL\");\n    case \"UnaryExpression\":\n      if (expr.operator === \"-\") return -evaluateFormula(expr.argument, score);\n      if (expr.operator === \"+\") return +evaluateFormula(expr.argument, score);\n      throw new Error(\"INVALID_UNARY_OPERATOR\");\n    case \"BinaryExpression\": {\n      const left = evaluateFormula(expr.left, score);\n      const right = evaluateFormula(expr.right, score);\n      switch (expr.operator) {\n        case \"+\": return left + right;\n        case \"-\": return left - right;\n        case \"*\": return left * right;\n        case \"/\": return left / right;\n        case \"%\": return left % right;\n        case \"**\": return left ** right;\n        case \"<\": return left < right ? 1 : 0;\n        case \"<=\": return left <= right ? 1 : 0;\n        case \">\": return left > right ? 1 : 0;\n        case \">=\": return left >= right ? 1 : 0;\n        case \"==\": return left == right ? 1 : 0;\n        case \"!=\": return left != right ? 1 : 0;\n        case \"===\": return left === right ? 1 : 0;\n        case \"!==\": return left !== right ? 1 : 0;\n        default: throw new Error(\"INVALID_BINARY_OPERATOR\");\n      }\n    }\n    case \"LogicalExpression\": {\n      const left = evaluateFormula(expr.left, score);\n      const right = evaluateFormula(expr.right, score);\n      if (expr.operator === \"&&\") return left && right;\n      if (expr.operator === \"||\") return left || right;\n      if (expr.operator === \"??\") return left ?? right;\n      throw new Error(\"INVALID_LOGICAL_OPERATOR\");\n    }\n    case \"ConditionalExpression\": {\n      const test = evaluateFormula(expr.test, score);\n      return test ? evaluateFormula(expr.consequent, score) : evaluateFormula(expr.alternate, score);\n    }\n    case \"MemberExpression\": {\n      if (expr.object?.type !== \"Identifier\" || expr.object.name !== \"Math\") throw new Error(\"INVALID_MEMBER_OBJECT\");\n      if (expr.property?.type !== \"Identifier\" || !ALLOWED_METHODS.has(expr.property.name)) throw new Error(\"INVALID_MEMBER_PROPERTY\");\n      return (Math as any)[expr.property.name];\n    }\n    case \"CallExpression\": {\n      if (expr.callee?.type !== \"MemberExpression\") throw new Error(\"INVALID_CALL_CALLEE\");\n      const fn = evaluateFormula(expr.callee, score);\n      if (typeof fn !== \"function\") throw new Error(\"INVALID_CALL_TARGET\");\n      const args = expr.arguments.map((arg: any) => evaluateFormula(arg, score));\n      return fn(...args);\n    }\n    default:\n      throw new Error(\"INVALID_NODE\");\n  }\n}\n\nif (!validateFormula(body.formula)) {\n  return NextResponse.json({ error: \"INVALID_FORMULA\" }, { status: 400 });\n}\n\ntry {\n  const expr = parseExpressionAt(body.formula, 0, { ecmaVersion: 2022 });\n  if (expr.end !== body.formula.length) throw new Error(\"TRAILING_INPUT\");\n  const result = evaluateFormula(expr, body.score);\n  return NextResponse.json({ ruleId: body.ruleId, result });\n} catch {\n  return NextResponse.json({ error: \"INVALID_FORMULA\" }, { status: 400 });\n}",
     "cursorRuleTitle": "Ban new Function / eval for User-Provided Formulas",
     "cursorRuleStack": "Next.js App Router / TypeScript / Zod / AST validation",
     "cursorRuleMarkdown": "## Security Rule: CWE-95 (No Dynamic Code Evaluation from User Input)\n- NEVER pass user-controlled strings into `eval`, `new Function`, `Function`, `setTimeout(string)`, or `setInterval(string)`.\n- For formula features, parse with an AST parser and allow only a strict whitelist of identifiers, operators, and pure math functions.\n- Prefer a domain-specific expression evaluator or a sandboxed worker with no Node.js globals when custom formulas are required.",
@@ -5064,7 +5064,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "079",
     "auditNumber": "Daily Audit #079",
-    "dateLabel": "2027-01-16",
+    "dateLabel": "2026-11-12",
     "prNumber": "#1596",
     "prTitle": "feat(webhooks): add webhook test send endpoint with URL validation",
     "author": "m-tanaka",
@@ -5085,8 +5085,8 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-918",
     "cweShort": "SSRF",
     "cweTitle": "Server-Side Request Forgery (SSRF)",
-    "explanation": "10行目で `isAllowedWebhookUrl(url)` を呼び、初回URLのホスト名とIPアドレスを検証しています。しかし24行目で `redirect: \"follow\"` を指定しているため、外部Webhookサーバーが `Location: http://169.254.169.254/latest/meta-data/` などの302応答を返すと、Node.js側が自動でリダイレクト先へ再リクエストします。初回URLだけを検証する設計では、リダイレクト後の内部IP・メタデータエンドポイントへのSSRFを防げません。",
-    "safeReplacementCode": "// 安全な実装: redirect: \"manual\" で全リダイレクト先を毎回検証する\nconst MAX_REDIRECTS = 5;\nconst TIMEOUT_MS = 5000;\n\nlet currentUrl = url;\n\nfor (let i = 0; i <= MAX_REDIRECTS; i++) {\n  if (!isAllowedWebhookUrl(currentUrl)) {\n    return NextResponse.json({ error: \"UNSAFE_REDIRECT_TARGET\" }, { status: 400 });\n  }\n\n  const res = await fetch(currentUrl, {\n    method: \"POST\",\n    headers,\n    body,\n    redirect: \"manual\",\n    signal: AbortSignal.timeout(TIMEOUT_MS),\n  });\n\n  if (res.status >= 300 && res.status < 400) {\n    const location = res.headers.get(\"location\");\n    if (!location) {\n      return NextResponse.json({ error: \"REDIRECT_WITHOUT_LOCATION\" }, { status: 400 });\n    }\n\n    currentUrl = new URL(location, currentUrl).toString();\n    continue;\n  }\n\n  return NextResponse.json({\n    status: res.status,\n    ok: res.ok,\n    finalUrl: currentUrl,\n  });\n}\n\nreturn NextResponse.json({ error: \"TOO_MANY_REDIRECTS\" }, { status: 400 });",
+    "explanation": "10行目で `isAllowedWebhookUrl(url)` を呼び、初回URLのホスト名とIPアドレスを検証しています。しかし24行目で `redirect: \"follow\"` を指定しているため、外部Webhookサーバーが `Location: http://169.254.169.254/latest/meta-data/` などの302応答を返すと、Node.js側が自動でリダイレクト先へ再リクエストします。初回URLだけを検証する設計では、リダイレクト後の内部IP・メタデータエンドポイントへのSSRFを防げません。 修正例では、リダイレクトのたびに宛先を再検証し、別オリジンへ移る場合は `Authorization` や Webhook 署名ヘッダと body を再送しないようにしています。これを怠ると、検証を通った宛先が別ホストへ誘導した際に、署名や認証情報が第三者へ渡ってしまいます。",
+    "safeReplacementCode": "// 安全な実装: redirect: \"manual\" で全リダイレクト先を毎回検証し、別オリジンへ機密を再送しない\nconst MAX_REDIRECTS = 5;\nconst TIMEOUT_MS = 5000;\nconst SENSITIVE_HEADERS = [\"authorization\", \"cookie\", \"x-webhook-signature\"];\n\nlet currentUrl = url;\nlet currentHeaders: Record<string, string> = { ...headers };\nlet currentBody: string | undefined = body;\nlet currentMethod = \"POST\";\n\nfor (let i = 0; i <= MAX_REDIRECTS; i++) {\n  if (!isAllowedWebhookUrl(currentUrl)) {\n    return NextResponse.json({ error: \"UNSAFE_REDIRECT_TARGET\" }, { status: 400 });\n  }\n\n  const res = await fetch(currentUrl, {\n    method: currentMethod,\n    headers: currentHeaders,\n    body: currentBody,\n    redirect: \"manual\",\n    signal: AbortSignal.timeout(TIMEOUT_MS),\n  });\n\n  if (res.status >= 300 && res.status < 400) {\n    const location = res.headers.get(\"location\");\n    if (!location) {\n      return NextResponse.json({ error: \"REDIRECT_WITHOUT_LOCATION\" }, { status: 400 });\n    }\n\n    const next = new URL(location, currentUrl);\n    if (next.origin !== new URL(currentUrl).origin) {\n      // 別オリジンには署名・認証ヘッダも body も送らない(GET に切り替える)\n      currentHeaders = Object.fromEntries(\n        Object.entries(currentHeaders).filter(([k]) => !SENSITIVE_HEADERS.includes(k.toLowerCase()))\n      );\n      currentBody = undefined;\n      currentMethod = \"GET\";\n    }\n    currentUrl = next.toString();\n    continue;\n  }\n\n  return NextResponse.json({\n    status: res.status,\n    ok: res.ok,\n    finalUrl: currentUrl,\n  });\n}\n\nreturn NextResponse.json({ error: \"TOO_MANY_REDIRECTS\" }, { status: 400 });",
     "cursorRuleTitle": "SSRF-safe outbound fetch / Validate every redirect target",
     "cursorRuleStack": "Next.js App Router / Node.js fetch",
     "cursorRuleMarkdown": "## Security Rule: CWE-918 (SSRF-safe outbound fetch)\n- NEVER trust only the first URL when using `fetch` with `redirect: \"follow\"`.\n- ALWAYS use `redirect: \"manual\"` and validate every resolved `Location` target before following it.\n- ALWAYS block private, loopback, link-local, metadata, and non-http(s) endpoints on every redirect hop.",
@@ -5265,7 +5265,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "078",
     "auditNumber": "Daily Audit #078",
-    "dateLabel": "2027-01-15",
+    "dateLabel": "2026-11-11",
     "prNumber": "#1592",
     "prTitle": "feat(auth): add SSO authorize endpoint with configurable redirect_uri",
     "author": "m-tanaka",
@@ -5477,7 +5477,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "077",
     "auditNumber": "Daily Audit #077",
-    "dateLabel": "2027-01-14",
+    "dateLabel": "2026-11-10",
     "prNumber": "#1588",
     "prTitle": "feat(lab): add embedded lab bridge for settings, token refresh, and navigation",
     "author": "m-tanaka",
@@ -5666,7 +5666,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "076",
     "auditNumber": "Daily Audit #076",
-    "dateLabel": "2027-01-13",
+    "dateLabel": "2026-11-09",
     "prNumber": "#1584",
     "prTitle": "feat(reports): add report download route with filename and locale headers",
     "author": "m-ito",
@@ -5848,7 +5848,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "075",
     "auditNumber": "Daily Audit #075",
-    "dateLabel": "2027-01-12",
+    "dateLabel": "2026-11-08",
     "prNumber": "#1580",
     "prTitle": "feat(users): add organization user list CSV export endpoint",
     "author": "m-tanaka",
@@ -6037,7 +6037,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "074",
     "auditNumber": "Daily Audit #074",
-    "dateLabel": "2027-01-11",
+    "dateLabel": "2026-11-07",
     "prNumber": "#1576",
     "prTitle": "feat(reports): add natural language report generation endpoint",
     "author": "m-tanaka",
@@ -6234,7 +6234,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "073",
     "auditNumber": "Daily Audit #073",
-    "dateLabel": "2027-01-10",
+    "dateLabel": "2026-11-06",
     "prNumber": "#1572",
     "prTitle": "feat(agent): add support ticket triage agent with email and account tools",
     "author": "m-ito",
@@ -6415,7 +6415,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "072",
     "auditNumber": "Daily Audit #072",
-    "dateLabel": "2027-01-09",
+    "dateLabel": "2026-11-05",
     "prNumber": "#1568",
     "prTitle": "feat(auth): add admin API key lookup endpoint for support console",
     "author": "m-ito",
@@ -6593,7 +6593,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "071",
     "auditNumber": "Daily Audit #071",
-    "dateLabel": "2027-01-08",
+    "dateLabel": "2026-11-04",
     "prNumber": "#1564",
     "prTitle": "feat(email): add campaign email preview endpoint with custom subject and signature",
     "author": "m-nakamura",
@@ -6753,11 +6753,10 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "070",
     "acceptedLines": [
-      13,
       14
     ],
     "auditNumber": "Daily Audit #070",
-    "dateLabel": "2027-01-07",
+    "dateLabel": "2026-11-03",
     "prNumber": "#1560",
     "prTitle": "feat(auth): add email/password signup endpoint for workspace onboarding",
     "author": "m-ito",
@@ -6958,7 +6957,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "069",
     "auditNumber": "Daily Audit #069",
-    "dateLabel": "2027-01-06",
+    "dateLabel": "2026-11-02",
     "prNumber": "#1556",
     "prTitle": "feat(auth): add OTP verification endpoint with per-IP rate limiting",
     "author": "m-tanaka",
@@ -6977,11 +6976,11 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-307",
     "cweShort": "Improper Restriction of Excessive Authentication Attempts",
     "cweTitle": "Improper Restriction of Excessive Authentication Attempts",
-    "explanation": "16行目でレート制限キー `rateLimitKey` を `req.headers.get(\"x-forwarded-for\")?.split(\",\")[0]` から取得しています。`x-forwarded-for` はクライアントが直接制御できるヘッダーであり、信頼できるリバースプロキシが正規化していない限り、攻撃者は毎回異なる `X-Forwarded-For` 値を付与して `rateLimitKey` を変化させられます。その結果、同一アカウントに対するOTP試行回数がIP単位のレート制限から外れ、総当たり攻撃を継続できます。",
-    "safeReplacementCode": "// 安全な実装: プラットフォーム由来の IP を優先し、信頼プロキシ経由の場合のみ X-Forwarded-For を検証して利用する\nimport { NextRequest, NextResponse } from \"next/server\";\nimport { Ratelimit } from \"@upstash/ratelimit\";\nimport { Redis } from \"@upstash/redis\";\nimport { requireSession } from \"@/lib/auth/session\";\nimport { verifyOtp } from \"@/lib/auth/otp\";\n\nconst redis = Redis.fromEnv();\nconst ratelimit = new Ratelimit({\n  redis,\n  limiter: Ratelimit.slidingWindow(5, \"15 s\"),\n  prefix: \"otp-verify\",\n});\n\nfunction getClientIp(req: NextRequest): string {\n  const platformIp = req.ip;\n  if (platformIp) return platformIp;\n\n  const cfIp = req.headers.get(\"cf-connecting-ip\");\n  if (cfIp) return cfIp;\n\n  if (process.env.TRUSTED_PROXY === \"true\") {\n    const xff = req.headers.get(\"x-forwarded-for\");\n    if (!xff) return \"unknown\";\n\n    const parts = xff.split(\",\").map((v) => v.trim()).filter(Boolean);\n    return parts[parts.length - 1] ?? \"unknown\";\n  }\n\n  return \"unknown\";\n}\n\nexport async function POST(req: NextRequest) {\n  const session = await requireSession(req);\n\n  const ip = getClientIp(req);\n  const { success, limit, remaining } = await ratelimit.limit(ip);\n\n  if (!success) {\n    return NextResponse.json(\n      { error: \"TOO_MANY_REQUESTS\", limit, remaining },\n      { status: 429, headers: { \"Retry-After\": \"15\" } }\n    );\n  }\n\n  const body = await req.json();\n  const ok = await verifyOtp(session.userId, body.code);\n\n  return NextResponse.json({ ok });\n}",
+    "explanation": "16行目でレート制限キー `rateLimitKey` を `req.headers.get(\"x-forwarded-for\")?.split(\",\")[0]` から取得しています。`x-forwarded-for` はクライアントが直接制御できるヘッダーであり、信頼できるリバースプロキシが正規化していない限り、攻撃者は毎回異なる `X-Forwarded-For` 値を付与して `rateLimitKey` を変化させられます。その結果、同一アカウントに対するOTP試行回数がIP単位のレート制限から外れ、総当たり攻撃を継続できます。 修正例では、偽装できない認証済み `session.userId` をキーにして、ヘッダ値を信頼しない形にしています。",
+    "safeReplacementCode": "// 安全な実装: 攻撃者が偽装できない「認証済みユーザーID」をレート制限のキーにする\n// （IP 系ヘッダは、信頼済みリバースプロキシが上書きしている構成でのみ補助的に使う）\nimport { NextRequest, NextResponse } from \"next/server\";\nimport { Ratelimit } from \"@upstash/ratelimit\";\nimport { Redis } from \"@upstash/redis\";\nimport { requireSession } from \"@/lib/auth/session\";\nimport { verifyOtp } from \"@/lib/auth/otp\";\n\nconst redis = Redis.fromEnv();\nconst ratelimit = new Ratelimit({\n  redis,\n  limiter: Ratelimit.slidingWindow(5, \"60 s\"),\n  prefix: \"otp-verify\",\n});\n\nexport async function POST(req: NextRequest) {\n  const session = await requireSession(req);\n\n  // ヘッダ(X-Forwarded-For / CF-Connecting-IP)はクライアントが書き換えられるため、キーに使わない\n  const { success, limit, remaining } = await ratelimit.limit(`user:${session.userId}`);\n\n  if (!success) {\n    return NextResponse.json(\n      { error: \"TOO_MANY_REQUESTS\", limit, remaining },\n      { status: 429, headers: { \"Retry-After\": \"60\" } }\n    );\n  }\n\n  const body = await req.json();\n  const ok = await verifyOtp(session.userId, body.code);\n\n  return NextResponse.json({ ok });\n}",
     "cursorRuleTitle": "Authentication Rate Limit / Do Not Trust Raw X-Forwarded-For",
     "cursorRuleStack": "Next.js App Router / Upstash Ratelimit / Redis",
-    "cursorRuleMarkdown": "## Security Rule: CWE-307 (Excessive Authentication Attempts)\n- NEVER use raw `x-forwarded-for` as the only rate-limit key for auth endpoints.\n- ALWAYS prefer platform-provided `req.ip` or a trusted proxy header such as `cf-connecting-ip`.\n- ALWAYS apply rate limits to both IP and account identifier where appropriate, and return 429 with Retry-After.",
+    "cursorRuleMarkdown": "## Security Rule: CWE-307 (Excessive Authentication Attempts)\n- NEVER use raw `x-forwarded-for` or `cf-connecting-ip` as the rate-limit key for auth endpoints: clients can forge them unless a trusted reverse proxy overwrites them.\n- ALWAYS key the limit on the authenticated `session.userId` (and the target account for login), not on a client-supplied header.\n- Use an IP only if the platform/proxy is trusted to set it, and return 429 with Retry-After.",
     "shareText": "SecVerify Daily PR Audit #069 (CWE-307: Improper Restriction of Excessive Authentication Attempts) を完了。\nOTP検証APIのレート制限キーに X-Forwarded-For をそのまま使ったため、ヘッダー偽装で総当たりを無限回避できる問題を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #AppSec #CodeReview",
     "diffLines": [
       {
@@ -7149,7 +7148,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "068",
     "auditNumber": "Daily Audit #068",
-    "dateLabel": "2027-01-05",
+    "dateLabel": "2026-11-01",
     "prNumber": "#1552",
     "prTitle": "perf(api): cache account summary response for faster dashboard load",
     "author": "m-ito",
@@ -7335,7 +7334,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "067",
     "auditNumber": "Daily Audit #067",
-    "dateLabel": "2027-01-04",
+    "dateLabel": "2026-10-31",
     "prNumber": "#1548",
     "prTitle": "feat(api): add batch entity fetch endpoint for dashboard widgets",
     "author": "m-tanaka",
@@ -7572,7 +7571,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "066",
     "auditNumber": "Daily Audit #066",
-    "dateLabel": "2027-01-03",
+    "dateLabel": "2026-10-30",
     "prNumber": "#1544",
     "prTitle": "feat(observability): add auth troubleshooting request logger",
     "author": "m-ito",
@@ -7763,7 +7762,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "065",
     "auditNumber": "Daily Audit #065",
-    "dateLabel": "2027-01-02",
+    "dateLabel": "2026-10-29",
     "prNumber": "#1540",
     "prTitle": "feat(users): add avatar image upload endpoint",
     "author": "m-tanaka",
@@ -7996,7 +7995,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "064",
     "auditNumber": "Daily Audit #064",
-    "dateLabel": "2027-01-01",
+    "dateLabel": "2026-10-28",
     "prNumber": "#1536",
     "prTitle": "feat(materials): add teaching material bundle ZIP import handler",
     "author": "m-ito",
@@ -8209,7 +8208,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "063",
     "auditNumber": "Daily Audit #063",
-    "dateLabel": "2026-12-31",
+    "dateLabel": "2026-10-27",
     "prNumber": "#1532",
     "prTitle": "feat(auth): add GitHub/Google OAuth callback endpoint",
     "author": "m-tanaka",
@@ -8382,7 +8381,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "062",
     "auditNumber": "Daily Audit #062",
-    "dateLabel": "2026-12-30",
+    "dateLabel": "2026-10-26",
     "prNumber": "#1528",
     "prTitle": "feat(billing): add GitHub billing webhook receiver for plan activation",
     "author": "m-ito",
@@ -8569,7 +8568,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "061",
     "auditNumber": "Daily Audit #061",
-    "dateLabel": "2026-12-29",
+    "dateLabel": "2026-10-25",
     "prNumber": "#1524",
     "prTitle": "feat(auth): add email/password login route with session cookie",
     "author": "m-ito",
@@ -8740,7 +8739,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "060",
     "auditNumber": "Daily Audit #060",
-    "dateLabel": "2026-12-28",
+    "dateLabel": "2026-10-24",
     "prNumber": "#1520",
     "prTitle": "feat(organization): add member invite link generation endpoint",
     "author": "m-ito",
@@ -8917,7 +8916,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "059",
     "auditNumber": "Daily Audit #059",
-    "dateLabel": "2026-12-27",
+    "dateLabel": "2026-10-23",
     "prNumber": "#1516",
     "prTitle": "feat(webhooks): add partner order sync endpoint with HMAC signature verification",
     "author": "m-tanaka",
@@ -9104,7 +9103,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "058",
     "auditNumber": "Daily Audit #058",
-    "dateLabel": "2026-12-26",
+    "dateLabel": "2026-10-22",
     "prNumber": "#1512",
     "prTitle": "feat(notes): add user note list API with Supabase query",
     "author": "m-yamada",
@@ -9115,17 +9114,17 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "additions": 22,
     "deletions": 0,
     "description": "一般ユーザー向けにノート一覧を返す Next.js App Router API を追加します。Supabase の RLS 設定済み notes テーブルから、クエリパラメータ userId に対応するノート一覧を取得する想定です。",
-    "vulnerableLineNumber": 19,
+    "vulnerableLineNumber": 12,
     "acceptedLines": [
+      5,
       12,
-      19,
-      22
+      15
     ],
     "points": 100,
     "cweCode": "CWE-285",
     "cweShort": "Improper Authorization",
     "cweTitle": "Improper Authorization",
-    "explanation": "19行目で SUPABASE_SERVICE_ROLE_KEY を使い Supabase クライアントを生成しているため、RLS が完全にバイパスされます。12行目の userId はクエリパラメータから取得しているだけで、現在の認証ユーザーとの紐付け検証がありません。22行目以降の supabase.from(\"notes\") ... .eq(\"user_id\", userId) は、攻撃者が userId=他人のユーザーID を指定するだけで、他人の notes を取得できる状態になります。",
+    "explanation": "12行目で SUPABASE_SERVICE_ROLE_KEY を使い Supabase クライアントを生成しているため、RLS が完全にバイパスされます。5行目の userId はクエリパラメータから取得しているだけで、現在の認証ユーザーとの紐付け検証がありません。15行目以降の supabase.from(\"notes\") ... .eq(\"user_id\", userId) は、攻撃者が userId=他人のユーザーID を指定するだけで、他人の notes を取得できる状態になります。",
     "safeReplacementCode": "import { NextRequest, NextResponse } from \"next/server\";\nimport { createClient } from \"@supabase/supabase-js\";\n\nexport async function GET(req: NextRequest) {\n  const authHeader = req.headers.get(\"authorization\");\n  if (!authHeader?.startsWith(\"Bearer \")) {\n    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n  }\n\n  const supabase = createClient(\n    process.env.NEXT_PUBLIC_SUPABASE_URL!,\n    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,\n    { global: { headers: { Authorization: authHeader } } }\n  );\n\n  const { data: { user }, error: authError } = await supabase.auth.getUser();\n  if (authError || !user) {\n    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n  }\n\n  const { data, error } = await supabase\n    .from(\"notes\")\n    .select(\"id,title,body,created_at\")\n    .eq(\"user_id\", user.id)\n    .order(\"created_at\", { ascending: false });\n\n  if (error) {\n    return NextResponse.json({ error: \"DB_ERROR\" }, { status: 500 });\n  }\n\n  return NextResponse.json({ notes: data ?? [] });\n}",
     "cursorRuleTitle": "Ban Service Role Key in User-Facing API Routes",
     "cursorRuleStack": "Next.js App Router / Supabase / RLS",
@@ -9190,7 +9189,8 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "type": "add",
         "content": "    process.env.SUPABASE_SERVICE_ROLE_KEY!,",
-        "lineNumber": 12
+        "lineNumber": 12,
+        "isVulnerable": true
       },
       {
         "type": "add",
@@ -9225,8 +9225,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
       {
         "type": "add",
         "content": "    .order(\"created_at\", { ascending: false });",
-        "lineNumber": 19,
-        "isVulnerable": true
+        "lineNumber": 19
       },
       {
         "type": "add",
@@ -9282,7 +9281,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "057",
     "auditNumber": "Daily Audit #057",
-    "dateLabel": "2026-12-25",
+    "dateLabel": "2026-10-21",
     "prNumber": "#1508",
     "prTitle": "feat(ai): add client-side writing correction panel with OpenAI API",
     "author": "m-ito",
@@ -9466,7 +9465,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "056",
     "auditNumber": "Daily Audit #056",
-    "dateLabel": "2026-12-24",
+    "dateLabel": "2026-10-20",
     "prNumber": "#1504",
     "prTitle": "feat(organization): add server action to delete organization member",
     "author": "m-ito",
@@ -9680,7 +9679,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "055",
     "auditNumber": "Daily Audit #055",
-    "dateLabel": "2026-12-23",
+    "dateLabel": "2026-10-19",
     "prNumber": "#1500",
     "prTitle": "feat(audit): add audit log search endpoint with keyword and sort options",
     "author": "m-tanaka",
@@ -9888,7 +9887,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "054",
     "auditNumber": "Daily Audit #054",
-    "dateLabel": "2026-12-22",
+    "dateLabel": "2026-10-18",
     "prNumber": "#1496",
     "prTitle": "feat(diagnostics): add DNS lookup endpoint for workspace domain health check",
     "author": "m-ito",
@@ -10076,7 +10075,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "053",
     "auditNumber": "Daily Audit #053",
-    "dateLabel": "2026-12-21",
+    "dateLabel": "2026-10-17",
     "prNumber": "#1492",
     "prTitle": "feat(documents): add contract and certificate metadata retrieval endpoint",
     "author": "m-tanaka",
@@ -10252,7 +10251,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "052",
     "auditNumber": "Daily Audit #052",
-    "dateLabel": "2026-12-20",
+    "dateLabel": "2026-10-16",
     "prNumber": "#1488",
     "prTitle": "feat(workspace): add custom domain and email validation endpoint",
     "author": "m-ito",
@@ -10429,7 +10428,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "051",
     "auditNumber": "Daily Audit #051",
-    "dateLabel": "2026-12-19",
+    "dateLabel": "2026-10-15",
     "prNumber": "#1484",
     "prTitle": "feat(workspace): add notification settings save endpoint",
     "author": "m-tanaka",
@@ -10611,7 +10610,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "050",
     "auditNumber": "Daily Audit #050",
-    "dateLabel": "2026-12-18",
+    "dateLabel": "2026-10-14",
     "prNumber": "#1480",
     "prTitle": "feat(users): add self-service profile update endpoint",
     "author": "m-tanaka",
@@ -10797,7 +10796,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "049",
     "auditNumber": "Daily Audit #049",
-    "dateLabel": "2026-12-17",
+    "dateLabel": "2026-10-13",
     "prNumber": "#1476",
     "prTitle": "feat(billing): add GraphQL CSV export route for finance dashboard",
     "author": "m-ito",
@@ -11033,7 +11032,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     "id": "048",
     "auditNumber": "Daily Audit #048",
-    "dateLabel": "2026-12-16",
+    "dateLabel": "2026-10-12",
     "prNumber": "#1472",
     "prTitle": "feat(auth): add post-login redirect using next query parameter",
     "author": "m-tanaka",
@@ -11244,7 +11243,7 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   {
     id: "047",
     auditNumber: "Daily Audit #047",
-    dateLabel: "2026-12-15",
+    dateLabel: "2026-10-11",
     prNumber: "#1467",
     prTitle: "feat(checkout): allow one-use launch coupon on course purchase",
     author: "r-hirano",
@@ -11395,7 +11394,7 @@ const order = await db.$transaction(async (tx) => {
   {
     id: "046",
     auditNumber: "Daily Audit #046",
-    dateLabel: "2026-12-14",
+    dateLabel: "2026-10-10",
     prNumber: "#1458",
     prTitle: "refactor(auth): share bearer token parsing helper across API routes",
     author: "k-yamamura",
@@ -11547,7 +11546,7 @@ export async function requireRole(req: NextRequest, role: "admin" | "editor") {
   {
     id: "045",
     auditNumber: "Daily Audit #045",
-    dateLabel: "2026-12-13",
+    dateLabel: "2026-10-09",
     prNumber: "#1451",
     prTitle: "fix(uploads): allow nested upload paths and strip parent references",
     author: "s-fujita",
@@ -11680,7 +11679,7 @@ async function resolveInsideUploads(rel: string): Promise<string | null> {
   {
     id: "044",
     auditNumber: "Daily Audit #044",
-    dateLabel: "2026-12-12",
+    dateLabel: "2026-10-08",
     prNumber: "#1443",
     prTitle: "feat(link-preview): fetch og:image for shared lesson URLs",
     author: "t-noguchi",
@@ -11693,7 +11692,7 @@ async function resolveInsideUploads(rel: string): Promise<string | null> {
     description:
       "共有された教材URLのタイトルとサムネイルをカード表示するため、渡された URL をサーバー側で fetch し、og:title / og:image を抽出して返す API を追加しました。クラウド上で動かしているバッチ基盤からも呼ばれます。",
     vulnerableLineNumber: 14,
-    acceptedLines: [11, 14, 17],
+    acceptedLines: [11, 14],
     points: 100,
     cweCode: "CWE-918",
     cweShort: "Server-Side Request Forgery",
@@ -11848,7 +11847,7 @@ export async function GET(req: NextRequest) {
   {
     id: "043",
     auditNumber: "Daily Audit #043",
-    dateLabel: "2026-12-11",
+    dateLabel: "2026-10-07",
     prNumber: "#1436",
     prTitle: "feat(community): render lesson comments as markdown for better readability",
     author: "a-ishikawa",
@@ -11968,7 +11967,7 @@ export function renderComment(bodyMarkdown: string): string {
   {
     id: "042",
     auditNumber: "Daily Audit #042",
-    dateLabel: "2026-12-10",
+    dateLabel: "2026-10-06",
     prNumber: "#1428",
     prTitle: "feat(api): add organization webhook secret export endpoint",
     author: "k-sato",
@@ -12076,7 +12075,7 @@ const rows = await db.$queryRaw<WebhookRow[]>\`
   {
     id: "041",
     auditNumber: "Daily Audit #041",
-    dateLabel: "2026-12-09",
+    dateLabel: "2026-10-05",
     prNumber: "#1419",
     prTitle: "fix(cors): resolve cross-origin cookie issue for partner portal",
     author: "m-takahashi",
@@ -12181,7 +12180,7 @@ if (origin && ALLOWED_ORIGINS.has(origin)) {
   {
     id: "040",
     auditNumber: "Daily Audit #040",
-    dateLabel: "2026-12-08",
+    dateLabel: "2026-10-04",
     prNumber: "#1405",
     prTitle: "feat(billing): initialize Stripe client for instant invoice preview",
     author: "y-suzuki",
@@ -12286,7 +12285,7 @@ const { amountDue } = await res.json();
   {
     id: "039",
     auditNumber: "Daily Audit #039",
-    dateLabel: "2026-12-07",
+    dateLabel: "2026-10-03",
     prNumber: "#1392",
     prTitle: "feat(auth): generate 16-char password reset token without extra deps",
     author: "r-watanabe",
@@ -12299,7 +12298,7 @@ const { amountDue } = await res.json();
     description:
       "外部ライブラリへの依存を減らすため、標準JSのみで16文字のパスワードリセット用トークンを生成し有効期限15分でDBへ保存する関数を追加しました。",
     vulnerableLineNumber: 12,
-    acceptedLines: [10, 11, 12, 13],
+    acceptedLines: [10, 12],
     points: 100,
     cweCode: "CWE-338",
     cweShort: "Weak PRNG",
@@ -12390,7 +12389,7 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
   {
     id: "038",
     auditNumber: "Daily Audit #038",
-    dateLabel: "2026-12-06",
+    dateLabel: "2026-10-02",
     prNumber: "#1378",
     prTitle: "feat(reports): add PDF export download route by report filename",
     author: "h-kobayashi",
