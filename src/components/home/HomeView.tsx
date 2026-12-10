@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight } from "lucide-react";
-import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { PR_AUDIT_INDEX, PR_AUDIT_LATEST } from "@/data/prAuditIndex";
 import { AVAILABLE_MODULES } from "@/data/roadmapData";
 import { FlowDiagram } from "@/components/home/FlowDiagram";
 import { buildThreatTemplates, type ThreatLine } from "@/components/home/threatLog";
@@ -57,9 +57,9 @@ export function HomeView({ onStartAudit, onOpenMyPage, onOpenMap }: HomeViewProp
     return () => window.clearInterval(timer);
   }, [reduced, templates]);
 
-  const latest = PR_AUDIT_CASES.find((c) => !c.isSafe) ?? PR_AUDIT_CASES[0];
-  const cweCount = new Set(PR_AUDIT_CASES.map((c) => c.cweCode)).size;
-  const previewLines = latest.diffLines.slice(0, 12);
+  const latest = PR_AUDIT_LATEST;
+  const cweCount = new Set(PR_AUDIT_INDEX.map((c) => c.cweCode)).size;
+  const previewLines = latest.previewLines;
 
   return (
     <div className="bg-sv-0 text-zinc-200 min-h-[calc(100vh-48px)]">
@@ -100,7 +100,7 @@ export function HomeView({ onStartAudit, onOpenMyPage, onOpenMap }: HomeViewProp
             </div>
             <dl className="flex flex-wrap gap-x-8 gap-y-3 pt-2 font-mono tabular-nums">
               {[
-                [PR_AUDIT_CASES.length, "PR 監査の問題"],
+                [PR_AUDIT_INDEX.length, "PR 監査の問題"],
                 [cweCount, "CWE の種類"],
                 [AVAILABLE_MODULES.length, "公開中の学習モジュール"],
               ].map(([n, label]) => (

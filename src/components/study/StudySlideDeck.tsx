@@ -141,9 +141,9 @@ export function StudySlideDeck({ slides, onFinish, finishLabel = "理解度チ�
     <div className="space-y-3" role="region" aria-label="スライド解説">
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
         {/* 16:9 基準。中身が多いときはカード内でスクロールし、枠は崩さない */}
-        <div className="md:aspect-video min-h-[22rem] md:min-h-[30rem] overflow-y-auto p-5 md:p-8">
+        <div className="md:aspect-video min-h-[22rem] md:min-h-[30rem] overflow-y-auto p-5 md:p-8 relative">
           {slide.section && (
-            <div className="mb-3 inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]">
+            <div className={`${slide.type === "title" ? "absolute right-4 top-3 md:right-6 md:top-5" : "mb-3"} inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#475569]`}>
               {slide.section}
             </div>
           )}

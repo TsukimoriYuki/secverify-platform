@@ -8,7 +8,7 @@ import {
   PrAuditState,
   StageProgress,
 } from "@/types/platform";
-import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 
 /* ------------------------------ スキルカテゴリ ------------------------------ */
 
@@ -234,7 +234,7 @@ export function buildSkills(s: ProgressSnapshot, events: ActivityEvent[]): Skill
     if (done) r.done++;
   };
 
-  for (const c of PR_AUDIT_CASES) bump(cweCategory(c.cweCode), Boolean(s.prAudits[c.id]?.passed));
+  for (const c of PR_AUDIT_INDEX) bump(cweCategory(c.cweCode), Boolean(s.prAudits[c.id]?.passed));
   (Object.keys(STAGE_CATEGORY) as PlayableStageId[]).forEach((id) => bump(STAGE_CATEGORY[id], Boolean(s.stageProgress[id]?.patched)));
   const a = s.challengeAnswers;
   for (const solved of [a.q1Solved, a.q2Solved, a.q3Solved]) bump("network", solved);

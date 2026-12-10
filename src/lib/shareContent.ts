@@ -1,5 +1,5 @@
 import { CURRICULUM_STAGES, STAGE_DIGEST_MAP } from "@/data/curriculumData";
-import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 import { INCIDENT_META } from "@/data/challengeData";
 import { appDeepLinkPath, isPlayableStageId, type ShareTarget } from "@/lib/share";
 
@@ -66,7 +66,7 @@ export function getShareContent(target: ShareTarget): ShareContent | null {
       };
     }
     case "audit": {
-      const c = PR_AUDIT_CASES.find((a) => a.id === target.auditId);
+      const c = PR_AUDIT_INDEX.find((a) => a.id === target.auditId);
       if (!c) return null;
       return {
         title: `${c.auditNumber}: このPRの脆弱な1行を見抜けるか | SecVerify`,

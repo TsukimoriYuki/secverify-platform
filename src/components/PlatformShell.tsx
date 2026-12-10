@@ -5,12 +5,19 @@ import { TopNav } from "@/components/TopNav";
 import { HomeView } from "@/components/home/HomeView";
 import { MyPageView } from "@/components/mypage/MyPageView";
 import { LearnView } from "@/components/LearnView";
-import { DailyPrAuditView } from "@/components/DailyPrAuditView";
+import dynamic from "next/dynamic";
 import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
 import { RoadmapView } from "@/components/RoadmapView";
 import { FoundationView } from "@/components/foundations/FoundationView";
-import { StudyView, StudyProgress } from "@/components/study/StudyView";
-import { STUDY_MODULES, getStudy } from "@/data/studyData";
+import type { StudyProgress } from "@/components/study/StudyView";
+import { StudyViewLoader } from "@/components/study/StudyViewLoader";
+
+// 問題本体（PR Audit）は約 0.7MB のため、別チャンクとして遅延読み込みする
+const DailyPrAuditView = dynamic(() => import("@/components/DailyPrAuditView").then((m) => m.DailyPrAuditView), {
+  ssr: false,
+  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">PR 監査の問題を読み込み中…</p>,
+});
+import { STUDY_INDEX } from "@/data/studyIndex";
 import {
   ActivityEvent,
   ChallengeAnswersState,
@@ -26,7 +33,7 @@ import {
 } from "@/types/platform";
 import { LEARNER_PROFILE } from "@/data/profileData";
 import { CURRICULUM_STAGES, STAGE_DIGEST_MAP } from "@/data/curriculumData";
-import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 import { CHALLENGE_ANSWERS, INCIDENT_META } from "@/data/challengeData";
 import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
 import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
@@ -164,7 +171,7 @@ const MAX_SCORE =
     (sum, id) => sum + (CURRICULUM_STAGES.find((s) => s.id === id)?.points ?? 0),
     0
   ) +
-  PR_AUDIT_CASES.reduce((sum, c) => sum + c.points, 0) +
+  PR_AUDIT_INDEX.reduce((sum, c) => sum + c.points, 0) +
   CHALLENGE_ANSWERS.points.q1 +
   CHALLENGE_ANSWERS.points.q2 +
   CHALLENGE_ANSWERS.points.q3 +
@@ -254,7 +261,7 @@ export function PlatformShell() {
     (id) => stageProgress[id]?.patched
   ).length;
 
-  const prAuditCompletedCount = PR_AUDIT_CASES.filter(
+  const prAuditCompletedCount = PR_AUDIT_INDEX.filter(
     (c) => prAudits[c.id]?.passed
   ).length;
 
@@ -271,7 +278,7 @@ export function PlatformShell() {
       if (t.kind === "foundation") out[m.no] = Boolean(foundationProgress[t.id]?.passed);
       else if (t.kind === "study") out[m.no] = Boolean(studyProgress[t.id]?.passed);
       else if (t.kind === "stage") out[m.no] = Boolean(stageProgress[t.id]?.patched);
-      else if (t.kind === "pr-audit") out[m.no] = prAuditCompletedCount === PR_AUDIT_CASES.length;
+      else if (t.kind === "pr-audit") out[m.no] = prAuditCompletedCount === PR_AUDIT_INDEX.length;
       else out[m.no] = challengeSolvedCount === 3;
     }
     return out;
@@ -287,7 +294,7 @@ export function PlatformShell() {
         score += meta?.points ?? 100;
       }
     }
-    for (const audit of PR_AUDIT_CASES) {
+    for (const audit of PR_AUDIT_INDEX) {
       // 初回の自力正解のみ加点（解答を見た後の正解は復習扱い）
       if (prAudits[audit.id]?.passed && !prAudits[audit.id]?.answerRevealed) {
         score += audit.points;
@@ -485,7 +492,7 @@ export function PlatformShell() {
     updatePersistedState((prev) => {
       const cur = prev.studyProgress[id];
       if (cur?.passed) return prev;
-      const sdef = getStudy(id);
+      const sdef = STUDY_INDEX.find((d) => d.id === id) ?? { no: 0, title: id };
       return {
         ...prev,
         activityLog: correct
@@ -513,7 +520,7 @@ export function PlatformShell() {
 
   /** この単元に対応する PR Audit 問題（未解答を優先して、最初の 1 問へ誘導する） */
   const relatedAuditFor = (studyId: string) => {
-    const list = PR_AUDIT_CASES.filter((c) => c.relatedModuleId === studyId);
+    const list = PR_AUDIT_INDEX.filter((c) => c.relatedModuleId === studyId);
     const unsolved = list.filter((c) => !prAudits[c.id]?.passed);
     return { total: list.length, unsolved: unsolved.length, firstId: (unsolved[0] ?? list[0])?.id ?? null };
   };
@@ -566,8 +573,8 @@ export function PlatformShell() {
       const f1 = FOUNDATION_DEFS[0];
       return { label: `次へ：${String(f1.no).padStart(2, "0")}. ${f1.title}`, run: () => handleOpenModule({ kind: "foundation", id: f1.id }) };
     }
-    const idx = STUDY_MODULES.findIndex((d) => d.id === id);
-    const nextDef = STUDY_MODULES[idx + 1];
+    const idx = STUDY_INDEX.findIndex((d) => d.id === id);
+    const nextDef = STUDY_INDEX[idx + 1];
     if (nextDef) {
       return {
         label: `次へ：${String(nextDef.no).padStart(2, "0")}. ${nextDef.title}`,
@@ -596,7 +603,7 @@ export function PlatformShell() {
   const handleUpdatePrAudit = (auditId: string, nextPr: PrAuditState) => {
     updatePersistedState((prev) => {
       const justSubmitted = nextPr.submitted && !prev.prAudits[auditId]?.submitted;
-      const auditCase = justSubmitted ? PR_AUDIT_CASES.find((c) => c.id === auditId) : undefined;
+      const auditCase = justSubmitted ? PR_AUDIT_INDEX.find((c) => c.id === auditId) : undefined;
       return {
         ...prev,
         activityLog: auditCase
@@ -785,7 +792,7 @@ export function PlatformShell() {
         learnCompletedCount={learnCompletedCount}
         prAuditCompletedCount={prAuditCompletedCount}
         challengeSolvedCount={challengeSolvedCount}
-        prAuditTotal={PR_AUDIT_CASES.length}
+        prAuditTotal={PR_AUDIT_INDEX.length}
       />
 
       <main className="pt-12">
@@ -812,17 +819,17 @@ export function PlatformShell() {
               goTop();
             }}
             onOpenModule={handleOpenModule}
-            studyDone={STUDY_MODULES.filter((m) => studyProgress[m.id]?.passed).length}
-            studyTotal={STUDY_MODULES.length}
+            studyDone={STUDY_INDEX.filter((m) => studyProgress[m.id]?.passed).length}
+            studyTotal={STUDY_INDEX.length}
             onStartLevelCheck={handleStartLevelCheck}
           />
         </div>
 
         <div className={activeTab === "map" ? "block" : "hidden"}>
           {openStudy ? (
-            <StudyView
+            <StudyViewLoader
               key={`s-${openStudy}-${resetKey}`}
-              def={getStudy(openStudy)}
+              studyId={openStudy}
               progress={studyProgress[openStudy]}
               onBackToMap={handleBackToMap}
               onSubmit={(correct) => handleSubmitStudy(openStudy, correct)}
