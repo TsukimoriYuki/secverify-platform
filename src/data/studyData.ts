@@ -5825,7 +5825,8 @@ const FULL_SLIDES = buildFullSlides(STUDY_SLIDES);
 
 const STUDY_MODULES_WITH_SLIDES: StudyModule[] = [S00_MODULE, ...STUDY_MODULES_BASE].map((m) => {
   const slides = FULL_SLIDES[m.id] ?? STUDY_SLIDES[m.id];
-  const withSlides: StudyModule = slides ? { ...m, slides } : m;
+  // 完全版（12 枚以上）は 30 分の授業として扱う
+  const withSlides: StudyModule = slides ? { ...m, slides, minutes: slides.length >= 12 ? 30 : m.minutes } : m;
   const boosted = withBeginnerBoost(withSlides);
   const ov = MODULE_OVERRIDES[m.id];
   return ov ? { ...boosted, ...ov } : boosted;

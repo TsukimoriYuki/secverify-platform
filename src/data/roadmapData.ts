@@ -94,7 +94,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     modules: [
       { no: 11, title: "認証と認可の分離・IDOR", standard: "CWE-639 / OWASP A01:2021", target: { kind: "stage", id: "2-1" }, minutes: 15 },
       {
-        no: 12, title: "セッション管理とJWTの罠", standard: "CWE-384 / RFC 8725", target: { kind: "study", id: "s12" }, minutes: 15,
+        no: 12, title: "セッション管理とJWTの罠", standard: "CWE-384 / RFC 8725", target: { kind: "study", id: "s12" }, minutes: 30,
         syllabus: {
           skills: ["セッション固定・トークン窃取・失効できない JWT の問題を説明できる", "署名アルゴリズムの検証漏れ（alg の扱い）を見抜ける", "有効期限・ローテーション・失効の設計を選べる"],
           format: "JWT の改ざん・期限切れ・失効の挙動を確かめるラボ。使用ツール：jwt.io 相当のデコーダ、ブラウザ開発者ツール。",
@@ -102,7 +102,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 13, title: "パスワード保管と安全な乱数", standard: "CWE-916 / CWE-338 / NIST SP 800-63B", target: { kind: "study", id: "s13" }, minutes: 14,
+        no: 13, title: "パスワード保管と安全な乱数", standard: "CWE-916 / CWE-338 / NIST SP 800-63B", target: { kind: "study", id: "s13" }, minutes: 30,
         syllabus: {
           skills: ["ソルト・ストレッチングの意味を説明できる", "暗号論的に安全な乱数とそうでない乱数を使い分けられる", "パスワード要件を NIST の考え方で設計できる"],
           format: "ハッシュ方式の比較と、リセットトークン生成コードの修正。使用ツール：Node.js crypto、argon2 / bcrypt。",
@@ -110,7 +110,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 14, title: "OAuth 2.0 / OIDC とMFAの実装", standard: "RFC 9700 / OpenID Connect Core", target: { kind: "study", id: "s14" }, minutes: 16,
+        no: 14, title: "OAuth 2.0 / OIDC とMFAの実装", standard: "RFC 9700 / OpenID Connect Core", target: { kind: "study", id: "s14" }, minutes: 30,
         syllabus: {
           skills: ["認可コードフローと PKCE の流れを図に書ける", "redirect_uri・state・nonce の検証漏れを見抜ける", "MFA の方式ごとの強さ（パスキーを含む）を比較できる"],
           format: "認可コードフローの再現とレビュー。使用ツール：ブラウザ開発者ツール、Auth.js などの実装。",
@@ -118,7 +118,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 15, title: "データベース・BaaSのアクセス制御（RLS）", standard: "CWE-285 / OWASP A01:2021", target: { kind: "study", id: "s15" }, minutes: 14,
+        no: 15, title: "データベース・BaaSのアクセス制御（RLS）", standard: "CWE-285 / OWASP A01:2021", target: { kind: "study", id: "s15" }, minutes: 30,
         syllabus: {
           skills: ["行レベルセキュリティ（RLS）の有無で何が変わるかを説明できる", "公開用キーとサービスキーの権限の違いを見分けられる", "ポリシーの書き漏れによる全件閲覧を再現できる"],
           format: "BaaS を想定した設定レビューとポリシー作成。使用ツール：PostgreSQL（RLS）、SQL エディタ。",
@@ -135,7 +135,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     modules: [
       { no: 16, title: "SQLインジェクション", standard: "CWE-89 / OWASP A03:2021", target: { kind: "stage", id: "3-1" }, minutes: 20 },
       {
-        no: 17, title: "OSコマンド実行とパストラバーサル", standard: "CWE-78 / CWE-22", target: { kind: "study", id: "s17" }, minutes: 14,
+        no: 17, title: "OSコマンド実行とパストラバーサル", standard: "CWE-78 / CWE-22", target: { kind: "study", id: "s17" }, minutes: 30,
         syllabus: {
           skills: ["シェルを経由する呼び出しと経由しない呼び出しの違いを説明できる", "../ を使ったファイル読み取りを再現できる", "許可リストと正規化後のパス検証を実装できる"],
           format: "ファイル配信 API の再現と修正。使用ツール：Node.js child_process / path、curl。",
@@ -143,7 +143,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 18, title: "SSRF（サーバー側リクエスト偽造）", standard: "CWE-918 / OWASP A10:2021", target: { kind: "study", id: "s18" }, minutes: 15,
+        no: 18, title: "SSRF（サーバー側リクエスト偽造）", standard: "CWE-918 / OWASP A10:2021", target: { kind: "study", id: "s18" }, minutes: 30,
         syllabus: {
           skills: ["URL を取得する機能が内部ネットワークへの踏み台になる理由を説明できる", "メタデータ API（169.254.169.254）が狙われる理由を説明できる", "DNS リバインディングやリダイレクトを考慮した対策を選べる"],
           format: "画像取得・Webhook 機能の再現と修正。使用ツール：curl、ローカルの疑似メタデータサーバー。",
@@ -151,7 +151,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 19, title: "CORS設定とセキュリティヘッダ", standard: "CWE-942 / OWASP A05:2021", target: { kind: "study", id: "s19" }, minutes: 13,
+        no: 19, title: "CORS設定とセキュリティヘッダ", standard: "CWE-942 / OWASP A05:2021", target: { kind: "study", id: "s19" }, minutes: 30,
         syllabus: {
           skills: ["同一オリジンポリシーと CORS の関係を説明できる", "Origin の無検証反射と credentials 併用の危険を見抜ける", "CSP・X-Content-Type-Options など基本ヘッダを設定できる"],
           format: "設定レビューと修正の選択。使用ツール：ブラウザ開発者ツール、securityheaders 相当の確認。",
@@ -159,7 +159,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 20, title: "競合状態（Race Condition）とレート制限", standard: "CWE-362 / CWE-770", target: { kind: "study", id: "s20" }, minutes: 14,
+        no: 20, title: "競合状態（Race Condition）とレート制限", standard: "CWE-362 / CWE-770", target: { kind: "study", id: "s20" }, minutes: 30,
         syllabus: {
           skills: ["確認と更新の間に割り込まれる二重利用の仕組みを説明できる", "トランザクションと一意制約で整合性を守れる", "ログイン・API のレート制限を設計できる"],
           format: "クーポン二重利用の再現と修正。使用ツール：並列リクエスト送信、PostgreSQL のトランザクション。",
@@ -175,7 +175,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     standards: "OWASP SAMM / LLM Top 10",
     modules: [
       {
-        no: 21, title: "サプライチェーンと依存関係監査", standard: "CWE-1104 / SLSA", target: { kind: "study", id: "s21" }, minutes: 14,
+        no: 21, title: "サプライチェーンと依存関係監査", standard: "CWE-1104 / SLSA", target: { kind: "study", id: "s21" }, minutes: 30,
         syllabus: {
           skills: ["脆弱な依存関係と悪意あるパッケージの違いを説明できる", "ロックファイルと SBOM の役割を説明できる", "依存関係アップデートの優先度を判断できる"],
           format: "実際の監査結果の読み解き。使用ツール：npm audit、OSV-Scanner、Dependabot。",
@@ -183,7 +183,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 22, title: "クラウド・コンテナの設定ミス対策", standard: "CIS Benchmarks / CWE-732", target: { kind: "study", id: "s22" }, minutes: 14,
+        no: 22, title: "クラウド・コンテナの設定ミス対策", standard: "CIS Benchmarks / CWE-732", target: { kind: "study", id: "s22" }, minutes: 30,
         syllabus: {
           skills: ["公開ストレージ・過剰な IAM 権限を設定から見つけられる", "コンテナを root で動かす危険を説明できる", "最小権限のポリシーを書ける"],
           format: "設定ファイル（IaC）のレビュー。使用ツール：Terraform、Trivy、Checkov。",
@@ -191,7 +191,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 23, title: "AI / LLMアプリのセキュリティ（OWASP LLM Top 10）", standard: "OWASP LLM Top 10", target: { kind: "study", id: "s23" }, minutes: 15,
+        no: 23, title: "AI / LLMアプリのセキュリティ（OWASP LLM Top 10）", standard: "OWASP LLM Top 10", target: { kind: "study", id: "s23" }, minutes: 30,
         syllabus: {
           skills: ["プロンプトインジェクション（直接・間接）の仕組みを説明できる", "LLM の出力をそのまま実行・表示する危険を見抜ける", "ツール呼び出しの権限を最小化できる"],
           format: "疑似チャットボットでの再現と対策の選択。使用ツール：ブラウザ、ログ確認。",
@@ -200,7 +200,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
       },
       { no: 24, title: "実務コードレビュー（PR監査）技法", standard: "CWE Top 25", target: { kind: "pr-audit" }, minutes: 25 },
       {
-        no: 25, title: "脅威モデリング入門（STRIDE）", standard: "STRIDE / OWASP Threat Dragon", target: { kind: "study", id: "s25" }, minutes: 14,
+        no: 25, title: "脅威モデリング入門（STRIDE）", standard: "STRIDE / OWASP Threat Dragon", target: { kind: "study", id: "s25" }, minutes: 30,
         syllabus: {
           skills: ["データフロー図から信頼境界を引ける", "STRIDE の6分類で脅威を洗い出せる", "対策の優先度をリスクで決められる"],
           format: "小さな Web アプリの設計図に対する脅威の洗い出し。使用ツール：OWASP Threat Dragon（または紙とペン）。",
@@ -217,7 +217,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     modules: [
       { no: 26, title: "アクセスログ調査と攻撃チェーン追跡", standard: "MITRE ATT&CK", target: { kind: "incident" }, minutes: 30 },
       {
-        no: 27, title: "パケット解析（Wireshark / PCAP実戦）", standard: "MITRE ATT&CK T1190", target: { kind: "study", id: "s27" }, minutes: 15,
+        no: 27, title: "パケット解析（Wireshark / PCAP実戦）", standard: "MITRE ATT&CK T1190", target: { kind: "study", id: "s27" }, minutes: 30,
         syllabus: {
           skills: ["表示フィルタで目的の通信だけを絞り込める", "TCP ストリームを追跡して要求と応答を復元できる", "送信量から持ち出しの規模を見積もれる"],
           format: "実 PCAP の解析。使用ツール：Wireshark / tshark。",
@@ -225,7 +225,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 28, title: "クラウド監査ログと侵害痕跡（IoC）", standard: "MITRE ATT&CK Cloud", target: { kind: "study", id: "s28" }, minutes: 15,
+        no: 28, title: "クラウド監査ログと侵害痕跡（IoC）", standard: "MITRE ATT&CK Cloud", target: { kind: "study", id: "s28" }, minutes: 30,
         syllabus: {
           skills: ["クラウドの管理操作ログから不審な操作を見つけられる", "IoC と TTP の違いを説明できる", "アクセスキーの不正利用を時系列で追える"],
           format: "監査ログ（JSON）の検索と時系列整理。使用ツール：jq、SIEM のクエリ。",
@@ -233,7 +233,7 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
         },
       },
       {
-        no: 29, title: "インシデントレスポンス実務（NIST SP 800-61）", standard: "NIST SP 800-61 Rev.3", target: { kind: "study", id: "s29" }, minutes: 15,
+        no: 29, title: "インシデントレスポンス実務（NIST SP 800-61）", standard: "NIST SP 800-61 Rev.3", target: { kind: "study", id: "s29" }, minutes: 30,
         syllabus: {
           skills: ["準備・検知・封じ込め・根絶・復旧・事後対応の流れを説明できる", "証拠保全と封じ込めの優先順位を判断できる", "関係者への報告の時機と内容を整理できる"],
           format: "シナリオ形式の初動判断。使用ツール：Markdown の報告書テンプレート。",
