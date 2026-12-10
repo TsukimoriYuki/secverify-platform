@@ -13,6 +13,7 @@ import {
   Search,
 } from "lucide-react";
 import { PR_AUDIT_CASES } from "@/data/prAuditData";
+import { AVAILABLE_MODULES } from "@/data/roadmapData";
 import { PrAuditCase, PrAuditReasonOption, PrAuditState } from "@/types/platform";
 import { SKILL_CATEGORIES, cweCategory, type SkillCategoryId } from "@/lib/activity";
 import { buildOgImagePath, buildXIntentUrl } from "@/lib/share";
@@ -93,7 +94,20 @@ interface DailyPrAuditViewProps {
   prAudits: Record<string, PrAuditState>;
   onUpdatePrAudit: (auditId: string, next: PrAuditState) => void;
   onCompletePrAudit: (auditCase: PrAuditCase) => void;
+  /** 関連する教育モジュール（30 分授業）を開く */
+  onOpenStudy?: (studyId: string) => void;
 }
+
+/** どの問題にも出す「脆弱性なし」の選択肢。安全な PR（isSafe）では、データ側の lgtm が正解になる */
+const LGTM_DECOY: PrAuditReasonOption = {
+  id: "__lgtm__",
+  cwe: "LGTM",
+  label: "脆弱性なし: 差し戻さず Approve（LGTM）する",
+  description: "このPRには、差し戻すべき脆弱性はない。",
+  isCorrect: false,
+  whyWrong: "このコードには、実際に悪用できる脆弱性があります。承認（Approve）すると、そのまま本番に入ります。",
+};
+const isLgtmId = (id: string | null | undefined) => id === "lgtm" || id === "__lgtm__";
 
 const EMPTY_STATE: PrAuditState = {
   selectedLine: null,
@@ -108,6 +122,7 @@ export function DailyPrAuditView({
   prAudits,
   onUpdatePrAudit,
   onCompletePrAudit,
+  onOpenStudy,
 }: DailyPrAuditViewProps) {
   const [selectedAuditOverride, setSelectedAuditId] = useState<string | null>(null);
   const [handledJump, setHandledJump] = useState(0);
@@ -121,20 +136,30 @@ export function DailyPrAuditView({
   const activeCase =
     PR_AUDIT_CASES.find((c) => c.id === selectedAuditId) ?? PR_AUDIT_CASES[0];
   const state = prAudits[activeCase.id] ?? EMPTY_STATE;
+  const files = activeCase.files ?? [{ path: activeCase.filePath, diffLines: activeCase.diffLines }];
+  const [view, setView] = useState<{ id: string; idx: number }>({ id: "", idx: 0 });
+  const fileIdx = view.id === activeCase.id && view.idx < files.length ? view.idx : 0;
+  const activeFile = files[fileIdx];
+  const isSafe = Boolean(activeCase.isSafe);
 
+  const selectedFileIdx = state.selectedFile ?? 0;
   const selectedLineObj = state.selectedLine
-    ? activeCase.diffLines.find((l) => l.lineNumber === state.selectedLine)
+    ? files[selectedFileIdx]?.diffLines.find((l) => l.lineNumber === state.selectedLine)
     : null;
+  const seeded = seededOrder(activeCase.reasonOptions, `pr-${activeCase.id}`); // 4 件程度なので毎回計算で十分
+  const orderedReasons = isSafe ? seeded : [...seeded, LGTM_DECOY];
   const selectedReasonObj: PrAuditReasonOption | null | undefined = state.selectedReasonId
-    ? activeCase.reasonOptions.find((r) => r.id === state.selectedReasonId)
+    ? orderedReasons.find((r) => r.id === state.selectedReasonId)
     : null;
-  const orderedReasons = useMemo(
-    () => seededOrder(activeCase.reasonOptions, `pr-${activeCase.id}`),
-    [activeCase]
-  );
   const acceptedLines = activeCase.acceptedLines ?? [activeCase.vulnerableLineNumber];
-  const lineCorrect = state.selectedLine !== null && acceptedLines.includes(state.selectedLine);
+  const lineCorrect = state.selectedLine !== null && selectedFileIdx === 0 && acceptedLines.includes(state.selectedLine);
   const reasonCorrect = Boolean(selectedReasonObj?.isCorrect);
+  const approving = isLgtmId(state.selectedReasonId);
+  // 安全な PR は「行」を選ばず、判断（Approve）だけで答える。LGTM を選ぶときも行は不要
+  const canSubmit = Boolean(state.selectedReasonId) && (isSafe || approving || Boolean(state.selectedLine));
+  const relatedModule = activeCase.relatedModuleId
+    ? AVAILABLE_MODULES.find((m) => m.target?.kind === "study" && m.target.id === activeCase.relatedModuleId)
+    : undefined;
   const revealed = state.passed || Boolean(state.answerRevealed);
   const reviewOnly = state.passed && Boolean(state.answerRevealed);
   const ruleSource = ruleSourceFor(activeCase);
@@ -143,19 +168,24 @@ export function DailyPrAuditView({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<SkillCategoryId | "all">("all");
   const [unsolvedOnly, setUnsolvedOnly] = useState(false);
+  const [kind, setKind] = useState<"all" | "safe" | "vuln">("all");
+  const [multiOnly, setMultiOnly] = useState(false);
   const filteredCases = useMemo(() => {
     const q = query.trim().toLowerCase().replace(/^#/, "");
     return PR_AUDIT_CASES.filter((c) => {
       if (category !== "all" && cweCategory(c.cweCode) !== category) return false;
       if (unsolvedOnly && prAudits[c.id]?.passed) return false;
+      if (kind === "safe" && !c.isSafe) return false;
+      if (kind === "vuln" && c.isSafe) return false;
+      if (multiOnly && !(c.files && c.files.length > 1)) return false;
       if (!q) return true;
       return [c.id, c.cweCode, c.cweShort, c.prTitle, c.filePath, c.prNumber]
         .join(" ")
         .toLowerCase()
         .includes(q);
     });
-  }, [query, category, unsolvedOnly, prAudits]);
-  const filtering = query.trim() !== "" || category !== "all" || unsolvedOnly;
+  }, [query, category, unsolvedOnly, kind, multiOnly, prAudits]);
+  const filtering = query.trim() !== "" || category !== "all" || unsolvedOnly || kind !== "all" || multiOnly;
 
   const passedTotalCount = PR_AUDIT_CASES.filter((c) => prAudits[c.id]?.passed).length;
 
@@ -166,6 +196,7 @@ export function DailyPrAuditView({
     onUpdatePrAudit(activeCase.id, {
       ...state,
       selectedLine: lineNumber,
+      selectedFile: fileIdx,
       submitted: false,
     });
   };
@@ -181,9 +212,10 @@ export function DailyPrAuditView({
 
   const handleRequestChanges = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!state.selectedLine || !state.selectedReasonId) return;
+    if (!canSubmit) return;
 
-    const passed = lineCorrect && reasonCorrect;
+    // 安全な PR は判断（LGTM）だけで採点。脆弱な PR で LGTM を選ぶのは「見逃し」で不正解
+    const passed = isSafe ? reasonCorrect : approving ? false : lineCorrect && reasonCorrect;
 
     onUpdatePrAudit(activeCase.id, {
       ...state,
@@ -235,6 +267,20 @@ export function DailyPrAuditView({
               </option>
             ))}
           </select>
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value as "all" | "safe" | "vuln")}
+            aria-label="問題の種類で絞り込み"
+            className="h-8 px-2 rounded-md bg-sv-0 border border-white/12 text-xs text-zinc-200 focus:outline-none focus:border-sky-400/60 cursor-pointer"
+          >
+            <option value="all">すべての種類</option>
+            <option value="vuln">脆弱性ありのみ</option>
+            <option value="safe">LGTM（問題なし）のみ</option>
+          </select>
+          <label className="inline-flex items-center gap-1.5 h-8 px-2 text-xs text-zinc-300 cursor-pointer select-none">
+            <input type="checkbox" checked={multiOnly} onChange={(e) => setMultiOnly(e.target.checked)} className="accent-sky-400" />
+            複数ファイルPRのみ
+          </label>
           <label className="inline-flex items-center gap-1.5 h-8 px-2 text-xs text-zinc-300 cursor-pointer select-none">
             <input
               type="checkbox"
@@ -254,6 +300,8 @@ export function DailyPrAuditView({
                 setQuery("");
                 setCategory("all");
                 setUnsolvedOnly(false);
+                setKind("all");
+                setMultiOnly(false);
               }}
               className="h-8 px-2 text-xs text-sky-300 hover:text-sky-200 cursor-pointer"
             >
@@ -280,6 +328,8 @@ export function DailyPrAuditView({
                 >
                   <span className="font-mono">#{item.id}</span>
                   <span className="text-[11px] font-mono text-zinc-500 hidden sm:inline">{item.cweCode}</span>
+                  {item.isSafe && <span className="text-[10px] font-mono px-1 rounded bg-emerald-400/15 text-emerald-300">LGTM?</span>}
+                  {item.files && item.files.length > 1 && <span className="text-[10px] font-mono px-1 rounded bg-sky-400/15 text-sky-300">{item.files.length}files</span>}
                   {isPassed && (
                     <CheckCircle2
                       className={`w-3.5 h-3.5 ${prAudits[item.id]?.answerRevealed ? "text-zinc-500" : "text-emerald-400"}`}
@@ -334,22 +384,43 @@ export function DailyPrAuditView({
           <div className="flex items-center justify-between gap-3 px-4 h-10 bg-sv-1 border-b border-white/10 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <FileCode2 className="w-4 h-4 text-zinc-500 shrink-0" strokeWidth={1.75} />
-              <span className="font-mono text-zinc-200 truncate">{activeCase.filePath}</span>
+              <span className="font-mono text-zinc-200 truncate">{activeFile.path}</span>
             </div>
             <span className="font-mono text-[11px] shrink-0 tabular-nums">
-              <span className="text-emerald-400">+{activeCase.additions}</span>{" "}
-              <span className="text-red-400">-{activeCase.deletions}</span>
+              <span className="text-emerald-400">+{fileIdx === 0 ? activeCase.additions : activeFile.diffLines.length}</span>{" "}
+              <span className="text-red-400">-{fileIdx === 0 ? activeCase.deletions : 0}</span>
             </span>
           </div>
+          {files.length > 1 && (
+            <div className="flex overflow-x-auto bg-sv-1/80 border-b border-white/10 dark-scroll" role="tablist" aria-label="変更ファイル">
+              {files.map((f, i) => (
+                <button
+                  key={f.path}
+                  type="button"
+                  role="tab"
+                  aria-selected={i === fileIdx}
+                  onClick={() => setView({ id: activeCase.id, idx: i })}
+                  className={`px-3 h-8 text-[11px] font-mono whitespace-nowrap cursor-pointer border-r border-white/10 ${
+                    i === fileIdx ? "text-zinc-50 bg-sv-0" : "text-zinc-400 hover:text-zinc-100"
+                  }`}
+                >
+                  {f.path.split("/").pop()}
+                  {state.selectedLine && selectedFileIdx === i ? <span className="ml-1 text-sky-300">●</span> : null}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="px-4 py-1.5 border-b border-white/10 flex items-center justify-between gap-3 text-[11px] font-mono text-zinc-500 bg-sv-1/60">
-            <span className="truncate">{activeCase.hunkHeader}</span>
-            <span className="shrink-0">{state.selectedLine ? `L${state.selectedLine} 選択中` : "危険な行をクリック"}</span>
+            <span className="truncate">{fileIdx === 0 ? activeCase.hunkHeader : `@@ -0,0 +1,${activeFile.diffLines.length} @@`}</span>
+            <span className="shrink-0">
+              {state.selectedLine ? `L${state.selectedLine} 選択中${files.length > 1 ? `（${files[selectedFileIdx]?.path.split("/").pop()}）` : ""}` : isSafe ? "全ファイルを読んで判断" : "危険な行をクリック"}
+            </span>
           </div>
 
           <div className="overflow-x-auto py-1 font-mono text-[12.5px] dark-scroll">
-            {activeCase.diffLines.map((line) => {
-              const isSelected = state.selectedLine === line.lineNumber;
-              const showCorrect = revealed && acceptedLines.includes(line.lineNumber);
+            {activeFile.diffLines.map((line) => {
+              const isSelected = state.selectedLine === line.lineNumber && selectedFileIdx === fileIdx;
+              const showCorrect = revealed && !isSafe && fileIdx === 0 && acceptedLines.includes(line.lineNumber);
               let bg = line.type === "add" ? "bg-emerald-400/[0.07]" : line.type === "remove" ? "bg-red-400/[0.08]" : "";
               if (isSelected) bg = "bg-sky-400/[0.16]";
               if (showCorrect) bg = "bg-red-400/[0.16]";
@@ -383,9 +454,9 @@ export function DailyPrAuditView({
         <aside className="min-w-0 lg:sticky lg:top-12 lg:max-h-[calc(100vh-48px)] lg:overflow-y-auto dark-scroll">
           <form onSubmit={handleRequestChanges}>
             <div className="flex items-center justify-between gap-2 px-4 h-10 bg-sv-1 border-b border-white/10">
-              <h2 className="text-xs font-semibold text-zinc-100">レビュー指摘（Request Changes）</h2>
+              <h2 className="text-xs font-semibold text-zinc-100">{isSafe ? "レビュー判断（Request Changes / Approve）" : "レビュー指摘（Request Changes）"}</h2>
               <span className="font-mono text-[11px] text-zinc-500">
-                {selectedLineObj ? <span className="text-sky-300">L{selectedLineObj.lineNumber}</span> : "行 未選択"}
+                {isSafe ? "判断のみ" : selectedLineObj ? <span className="text-sky-300">L{selectedLineObj.lineNumber}</span> : "行 未選択"}
               </span>
             </div>
 
@@ -423,22 +494,28 @@ export function DailyPrAuditView({
             <div className="px-4 py-3 space-y-3 border-b border-white/10">
               <p className="text-xs text-zinc-500 leading-relaxed">
                 {state.passed
-                  ? `${activeCase.auditNumber} の差し戻しレビュー完了。${activeCase.cweCode} のルールをマイカルテに保存しました。`
-                  : "危険な行と、差し戻す理由を 1 つずつ選んで Request Changes を押してください。"}
+                  ? isSafe
+                    ? `${activeCase.auditNumber} を Approve（LGTM）しました。${activeCase.cweCode} の「守れている実装」のルールをマイカルテに保存しました。`
+                    : `${activeCase.auditNumber} の差し戻しレビュー完了。${activeCase.cweCode} のルールをマイカルテに保存しました。`
+                  : isSafe
+                  ? "全ファイルを読み、脆弱性があるか判断してください。問題が無ければ「脆弱性なし」を選んで Approve。疑う点があれば、その指摘を選んで差し戻します。"
+                  : "危険な行と、差し戻す理由を 1 つずつ選んで Request Changes を押してください。（脆弱性が無いと判断するなら、「脆弱性なし」を選んで Approve。）"}
               </p>
               <div className="flex items-center gap-2.5">
                 <button
                   type="submit"
-                  disabled={state.passed || !state.selectedLine || !state.selectedReasonId}
+                  disabled={state.passed || !canSubmit}
                   className={`h-9 px-4 rounded-md text-xs font-medium transition-colors duration-100 ${
                     state.passed
                       ? "bg-emerald-400/12 text-emerald-300 cursor-default"
-                      : state.selectedLine && state.selectedReasonId
-                      ? "bg-red-500 hover:bg-red-400 text-white cursor-pointer"
+                      : canSubmit
+                      ? approving
+                        ? "bg-emerald-500 hover:bg-emerald-400 text-white cursor-pointer"
+                        : "bg-red-500 hover:bg-red-400 text-white cursor-pointer"
                       : "bg-white/[0.06] text-zinc-600 cursor-not-allowed"
                   }`}
                 >
-                  {state.passed ? "✓ 差し戻し済み" : "Request Changes"}
+                  {state.passed ? (isSafe ? "✓ Approve 済み" : "✓ 差し戻し済み") : approving ? "Approve（LGTM）" : "Request Changes"}
                 </button>
                 {state.submitted && !state.passed && (
                   <button type="button" onClick={handleRetry} className={ghostBtn}>
@@ -462,17 +539,27 @@ export function DailyPrAuditView({
                   <div className="space-y-1.5">
                     <div className={`font-semibold text-sm ${state.passed ? "text-emerald-300" : "text-red-300"}`}>
                       {state.passed
-                        ? reviewOnly
+                        ? isSafe
+                          ? reviewOnly
+                            ? "復習完了 — 安全な PR だと確認しました（解答閲覧後のため加点なし）"
+                            : `正解です — 問題のない PR を、過検知せずに Approve できました（+${activeCase.points} pts）`
+                          : reviewOnly
                           ? `復習完了 — ${activeCase.cweCode} の差し戻しを確認しました（解答閲覧後のため加点なし）`
                           : `正解です — ${activeCase.cweCode} をマージ前にブロックしました（+${activeCase.points} pts）`
+                        : isSafe
+                        ? "過検知です — この PR には、差し戻すべき脆弱性はありません"
+                        : approving
+                        ? "見逃しです — この PR には、脆弱性があります"
                         : "まだ差し戻しの根拠が揃っていません"}
                     </div>
                     {!state.passed && (
                       <ul className="space-y-1.5 text-zinc-400">
+                        {!isSafe && !approving && (
                         <li>
                           <strong className={lineCorrect ? "text-emerald-300" : "text-red-300"}>行：{lineCorrect ? "正しい" : "違います"}</strong>
-                          {!lineCorrect && " — 選んだ行はそのままでも安全か、問題の本体ではありません。"}
+                          {!lineCorrect && (selectedFileIdx !== 0 ? " — 別のファイルの行です。問題の本体は、主に変更されたファイルにあります。" : " — 選んだ行はそのままでも安全か、問題の本体ではありません。")}
                         </li>
+                        )}
                         <li>
                           <strong className={reasonCorrect ? "text-emerald-300" : "text-red-300"}>理由：{reasonCorrect ? "正しい" : "違います"}</strong>
                           {!reasonCorrect && selectedReasonObj?.whyWrong && ` — ${selectedReasonObj.whyWrong}`}
@@ -518,9 +605,20 @@ export function DailyPrAuditView({
                 <div className="space-y-4">
                   {!state.passed && (
                     <p className="text-xs text-zinc-400 leading-relaxed">
-                      正解は {acceptedLines.length > 1 ? `${acceptedLines.join("・")}行目のいずれか` : `${acceptedLines[0]}行目`}、理由は「
-                      {activeCase.reasonOptions.find((r) => r.isCorrect)?.label}」です。「選択し直す」から提出し直すと復習として記録されます（解答を見た後なので加点はありません）。
+                      {isSafe
+                        ? "正解は「脆弱性なし（Approve / LGTM）」です。"
+                        : `正解は ${acceptedLines.length > 1 ? `${acceptedLines.join("・")}行目のいずれか` : `${acceptedLines[0]}行目`}、理由は「${activeCase.reasonOptions.find((r) => r.isCorrect)?.label}」です。`}
+                      「選択し直す」から提出し直すと復習として記録されます（解答を見た後なので加点はありません）。
                     </p>
+                  )}
+                  {relatedModule && onOpenStudy && activeCase.relatedModuleId && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenStudy(activeCase.relatedModuleId!)}
+                      className="h-8 px-3 rounded-md border border-sky-400/40 text-sky-300 hover:bg-sky-400/10 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      該当の 30 分授業スライドで復習する（No.{String(relatedModule.no).padStart(2, "0")}）
+                    </button>
                   )}
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
@@ -532,10 +630,12 @@ export function DailyPrAuditView({
 
                   <ExplanationMedia c={activeCase} />
 
+                  {!isSafe && (
                   <div className="rounded-md bg-sv-1 border border-white/10 overflow-hidden">
                     <div className="px-3 py-1.5 border-b border-white/10 text-[11px] font-mono text-zinc-500">Safe Replacement Code</div>
                     <pre className="p-3 font-mono text-xs text-zinc-300 overflow-x-auto leading-relaxed dark-scroll">{activeCase.safeReplacementCode}</pre>
                   </div>
+                  )}
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
                     <span className="text-zinc-500">AI コーディング用ルール：</span>

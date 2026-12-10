@@ -504,6 +504,20 @@ export function PlatformShell() {
 
   const goTop = () => window.scrollTo({ top: 0 });
 
+  /** 指定の PR Audit 問題を開く（教育モジュールからの「対応する問題に挑戦」） */
+  const handleOpenAudit = (id: string) => {
+    setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+    setActiveTab("pr-audit");
+    goTop();
+  };
+
+  /** この単元に対応する PR Audit 問題（未解答を優先して、最初の 1 問へ誘導する） */
+  const relatedAuditFor = (studyId: string) => {
+    const list = PR_AUDIT_CASES.filter((c) => c.relatedModuleId === studyId);
+    const unsolved = list.filter((c) => !prAudits[c.id]?.passed);
+    return { total: list.length, unsolved: unsolved.length, firstId: (unsolved[0] ?? list[0])?.id ?? null };
+  };
+
   const handleOpenModule = (target: ModuleTarget) => {
     if (target.kind === "foundation") {
       setActiveTab("map");
@@ -616,7 +630,11 @@ export function PlatformShell() {
         domain: "セキュアコードレビュー",
         summary: auditCase.explanation,
         impactScope: reviewOnly
-          ? `解答・解説を確認したうえで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} ${auditCase.vulnerableLineNumber}行目）を復習。`
+          ? auditCase.isSafe
+            ? `解答・解説を確認したうえで、${auditCase.cweCode} への対策が正しく入った PR（${auditCase.filePath}）を復習。`
+            : `解答・解説を確認したうえで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} ${auditCase.vulnerableLineNumber}行目）を復習。`
+          : auditCase.isSafe
+          ? `マージ前のコードレビューで、${auditCase.cweCode} への対策が正しく入った PR（${auditCase.filePath}）を、過検知せずに Approve。`
           : `マージ前のコードレビューで ${auditCase.cweCode} の脆弱性行（${auditCase.filePath} ${auditCase.vulnerableLineNumber}行目）を自力で特定し差し戻し。`,
         remediationPattern: `${auditCase.cweCode} に基づく安全な実装パターンを適用。`,
         uniqueSeed: `seed_8821_pr${auditCase.id}`,
@@ -809,6 +827,8 @@ export function PlatformShell() {
               onBackToMap={handleBackToMap}
               onSubmit={(correct) => handleSubmitStudy(openStudy, correct)}
               next={studyNext(openStudy)}
+              relatedAudit={relatedAuditFor(openStudy)}
+              onOpenAudit={handleOpenAudit}
             />
           ) : openFoundation ? (
             <FoundationView
@@ -853,6 +873,7 @@ export function PlatformShell() {
             key={`pr-${resetKey}`}
             initialAuditId={deepLink.auditId}
             jumpRequest={auditJump}
+            onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
             prAudits={prAudits}
             onUpdatePrAudit={handleUpdatePrAudit}
             onCompletePrAudit={handleCompletePrAudit}

@@ -190,6 +190,12 @@ export interface PrAuditCase {
   diagramUrl?: string;
   /** 解説動画（未設定なら表示しない） */
   videoUrl?: string;
+  /** 復習・関連づけ先の教育モジュール（study id。例: s09） */
+  relatedModuleId?: string;
+  /** true: 脆弱性のない安全な PR。正解は「問題なし（Approve / LGTM）」 */
+  isSafe?: boolean;
+  /** 複数ファイルにまたがる PR。先頭が filePath / diffLines と同じ主ファイル。未設定なら単一ファイル */
+  files?: { path: string; diffLines: PrDiffLine[] }[];
 }
 
 /** マイページの Audit Log / Streak / 正答率の元になる、実際に行った操作の記録 */
@@ -212,6 +218,8 @@ export interface ActivityEvent {
 
 export interface PrAuditState {
   selectedLine: number | null;
+  /** 選んだ行が属するファイル（files の添字。未設定は 0 = 主ファイル） */
+  selectedFile?: number;
   selectedReasonId: string | null;
   submitted: boolean;
   passed: boolean;

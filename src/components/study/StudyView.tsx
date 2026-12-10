@@ -18,6 +18,9 @@ interface StudyViewProps {
   /** 理解度チェック（メインの 1 問）の答え合わせ結果 */
   onSubmit: (correct: boolean) => void;
   next: { label: string; run: () => void };
+  /** この単元に対応する PR Audit 問題（無ければ total = 0） */
+  relatedAudit?: { total: number; unsolved: number; firstId: string | null };
+  onOpenAudit?: (auditId: string) => void;
 }
 
 const HINT_LABELS = ["着眼点", "確認手順", "結論のヒント"] as const;
@@ -155,7 +158,7 @@ function QuizCard({
   );
 }
 
-export function StudyView({ def, progress, onBackToMap, onSubmit, next }: StudyViewProps) {
+export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedAudit, onOpenAudit }: StudyViewProps) {
   const passed = Boolean(progress?.passed);
   const [showAnswer, setShowAnswer] = useState(false);
   const [quizOpen, setQuizOpen] = useState(false);
@@ -314,6 +317,25 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next }: StudyV
       )}
 
       {def.id === "s30" && <CapstoneLab />}
+
+      {relatedAudit && relatedAudit.total > 0 && relatedAudit.firstId && onOpenAudit && (
+        <section className="rounded-lg border border-[#2563EB]/30 bg-blue-50/40 px-5 py-4 flex flex-wrap items-center justify-between gap-3" aria-label="対応する PR Audit">
+          <div className="space-y-0.5">
+            <h2 className="text-sm font-semibold text-[#0F172A]">この単元の対応 PR Audit 問題に挑戦する</h2>
+            <p className="text-xs text-[#475569]">
+              対応する問題は {relatedAudit.total} 問（未解答 {relatedAudit.unsolved} 問）。学んだ内容を、実コードのレビューで確かめましょう。
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenAudit(relatedAudit.firstId!)}
+            className="h-9 px-4 rounded-md bg-[#0F172A] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            {relatedAudit.unsolved > 0 ? "未解答の問題へ" : "もう一度挑戦する"}
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </section>
+      )}
     </div>
   );
 }

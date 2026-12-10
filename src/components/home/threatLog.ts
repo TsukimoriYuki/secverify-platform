@@ -17,6 +17,7 @@ function target(filePath: string): string {
 export function buildThreatTemplates(): { level: LogLevel; text: string }[] {
   const out: { level: LogLevel; text: string }[] = [];
   for (const c of PR_AUDIT_CASES) {
+    if (c.isSafe) continue; // 安全な PR（LGTM）は「検知」ログに出さない
     out.push({ level: "DETECTED", text: `${c.cweCode} ${c.cweShort} -> ${target(c.filePath)}` });
     out.push({ level: "PATCHED", text: `${c.cweCode} ${c.cweShort}` });
     out.push({ level: "BLOCKED", text: `PR ${c.prNumber} ${c.cweCode} @ L${c.vulnerableLineNumber}` });

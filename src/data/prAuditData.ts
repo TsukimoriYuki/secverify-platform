@@ -1,11 +1,1738 @@
 import { PrAuditCase } from "@/types/platform";
 
 export const PR_AUDIT_CASES: PrAuditCase[] = [
+  // #108〜#117: 「問題なし（Approve / LGTM）」が正解の、安全な実装の PR
+  {
+    "id": "117",
+    "auditNumber": "Daily Audit #117",
+    "dateLabel": "2026-12-10",
+    "prNumber": "#1540",
+    "prTitle": "feat(auth): verify access tokens with fixed algorithm, issuer and audience",
+    "author": "d-matsuda",
+    "sourceBranch": "feat/jwt-verify-strict",
+    "targetBranch": "main",
+    "filePath": "src/lib/auth/verifyToken.ts",
+    "hunkHeader": "@@ -0,0 +1,14 @@ import { createRemoteJWKSet, jwtVerify } from \"jose\";",
+    "additions": 14,
+    "deletions": 0,
+    "description": "アクセストークンの検証を jose で行います。アルゴリズムを RS256 に固定し、issuer・audience・有効期限を検証します。鍵は JWKS から取得します。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-347",
+    "cweShort": "JWT Verification (strict)",
+    "cweTitle": "Improper Verification of Cryptographic Signature",
+    "isSafe": true,
+    "relatedModuleId": "s12",
+    "explanation": "アルゴリズムを RS256 に固定し、署名・有効期限・issuer・audience を検証しています。鍵は JWKS から取得し、decode だけで信頼する実装でもないため、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "JWT Verification (strict) の実装を維持する",
+    "cursorRuleStack": "Node.js (jose)",
+    "cursorRuleMarkdown": "## Security Rule: CWE-347 (JWT Verification (strict))\n- KEEP the verified pattern in this change: アルゴリズムを RS256 に固定し、署名・有効期限・issuer・audience を検証しています。鍵は JWKS から取得し、decode だけで信頼する実装でもないため、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #117: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { createRemoteJWKSet, jwtVerify } from \"jose\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "const JWKS = createRemoteJWKSet(new URL(\"https://idp.example.com/.well-known/jwks.json\"));"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "export async function verifyAccessToken(token: string) {"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "  const { payload } = await jwtVerify(token, JWKS, {"
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "    algorithms: [\"RS256\"],            // アルゴリズムを固定（none / HS256 への切り替えを拒否）"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "    issuer: \"https://idp.example.com\", // 発行者"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "    audience: \"secverify-api\",         // 想定する受け手"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "    clockTolerance: 5,                 // 秒"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "  });"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  if (typeof payload.sub !== \"string\") throw new Error(\"INVALID_SUBJECT\");"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  return { userId: payload.sub, scope: String(payload.scope ?? \"\") };"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-327",
+        "label": "アルゴリズム混同: alg を攻撃者が選べる",
+        "description": "ヘッダの alg を信じて検証している。",
+        "isCorrect": false,
+        "whyWrong": "algorithms: [\"RS256\"] で固定しており、HS256 や none への切り替えは拒否されます。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-345",
+        "label": "decode だけで信頼している: 署名を検証していない",
+        "description": "jwt.decode のように、署名を見ていない。",
+        "isCorrect": false,
+        "whyWrong": "jwtVerify は、署名・有効期限を検証します（decode ではありません）。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-287",
+        "label": "audience の確認漏れ: 別サービス向けのトークンが通る",
+        "description": "別の API 向けに発行されたトークンを流用できる。",
+        "isCorrect": false,
+        "whyWrong": "issuer と audience を指定して、検証しています。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "116",
+    "auditNumber": "Daily Audit #116",
+    "dateLabel": "2026-12-09",
+    "prNumber": "#1539",
+    "prTitle": "feat(auth): restrict post-login redirect to same-site paths",
+    "author": "n-fujita",
+    "sourceBranch": "feat/safe-redirect",
+    "targetBranch": "main",
+    "filePath": "src/lib/auth/safeRedirect.ts",
+    "hunkHeader": "@@ -0,0 +1,16 @@ const BASE = \"https://app.example.com\";",
+    "additions": 16,
+    "deletions": 0,
+    "description": "ログイン後のリダイレクト先（next パラメータ）を、自サイト内の相対パスだけに限定する関数を追加します。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-601",
+    "cweShort": "Open Redirect Defense",
+    "cweTitle": "URL Redirection to Untrusted Site (Open Redirect)",
+    "isSafe": true,
+    "relatedModuleId": "s14",
+    "explanation": "遷移先を自サイト内のパスに限定し、// や /\\\\ などホストと解釈される形、制御文字を拒否し、解決後の origin を完全一致で確認しています。回避しやすい前方一致ではないため、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "Open Redirect Defense の実装を維持する",
+    "cursorRuleStack": "Next.js",
+    "cursorRuleMarkdown": "## Security Rule: CWE-601 (Open Redirect Defense)\n- KEEP the verified pattern in this change: 遷移先を自サイト内のパスに限定し、// や /\\\\ などホストと解釈される形、制御文字を拒否し、解決後の origin を完全一致で確認しています。回避しやすい前方一致ではないため、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #116: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "const BASE = \"https://app.example.com\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "/** 自サイト内のパスだけを許可し、それ以外は既定のページへ */"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "export function safeRedirectPath(next: string | null | undefined, fallback = \"/dashboard\"): string {"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "  if (!next || next.length > 200) return fallback;"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "  // \"//evil.example\" や \"/\\\\evil.example\" のような、ホストと解釈される形を拒否"
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "  if (!next.startsWith(\"/\") || next.startsWith(\"//\") || next.startsWith(\"/\\\\\")) return fallback;"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "  if (/[\\u0000-\\u001f]/.test(next)) return fallback;"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "  try {"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "    const url = new URL(next, BASE);"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "    if (url.origin !== BASE) return fallback;"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "    return url.pathname + url.search;"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  } catch {"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "    return fallback;"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-601",
+        "label": "オープンリダイレクト: 利用者の入力で遷移先が決まる",
+        "description": "next パラメータで、外部サイトへ飛ばせる。",
+        "isCorrect": false,
+        "whyWrong": "/ で始まる自サイトのパスのみを許可し、// や /\\\\、制御文字、origin の不一致を全て拒否しています。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-20",
+        "label": "前方一致の不備: startsWith は回避できる",
+        "description": "startsWith では、似た名前のドメインが通る。",
+        "isCorrect": false,
+        "whyWrong": "ホストの比較ではなく、URL を解決した後の origin を完全一致で確認しています。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-400",
+        "label": "長さ制限が無い: 長い入力で DoS になる",
+        "description": "長い next で、処理が重くなる。",
+        "isCorrect": false,
+        "whyWrong": "200 文字の上限が設定されています。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "115",
+    "auditNumber": "Daily Audit #115",
+    "dateLabel": "2026-12-08",
+    "prNumber": "#1538",
+    "prTitle": "feat(account): require Origin check and JSON for email change",
+    "author": "h-yamaguchi",
+    "sourceBranch": "feat/email-change-csrf",
+    "targetBranch": "main",
+    "filePath": "src/app/api/account/email/route.ts",
+    "hunkHeader": "@@ -0,0 +1,23 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 23,
+    "deletions": 0,
+    "description": "メールアドレスの変更 API を追加します。POST のみで、Content-Type が JSON であることと、Origin ヘッダが自社のものであることを確認します。Cookie は SameSite=Lax です。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-352",
+    "cweShort": "CSRF Defense",
+    "cweTitle": "Cross-Site Request Forgery (CSRF)",
+    "isSafe": true,
+    "relatedModuleId": "s10",
+    "explanation": "Origin の完全一致確認、JSON のみ受け付ける、SameSite=Lax の Cookie と、CSRF に対する多層の対策が入っています。入力は strict なスキーマで受けて pendingEmail にだけ書き込むため、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "CSRF Defense の実装を維持する",
+    "cursorRuleStack": "Next.js (SameSite=Lax cookie)",
+    "cursorRuleMarkdown": "## Security Rule: CWE-352 (CSRF Defense)\n- KEEP the verified pattern in this change: Origin の完全一致確認、JSON のみ受け付ける、SameSite=Lax の Cookie と、CSRF に対する多層の対策が入っています。入力は strict なスキーマで受けて pendingEmail にだけ書き込むため、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #115: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { z } from \"zod\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "import { db } from \"@/lib/db\";"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "import { requireSession } from \"@/lib/auth/session\";"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "const APP_ORIGIN = process.env.APP_ORIGIN!; // 例: https://app.example.com"
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "const Body = z.object({ email: z.string().email().max(254) }).strict();"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "export async function POST(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "  const session = await requireSession(req);"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  if (req.headers.get(\"origin\") !== APP_ORIGIN) {"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"BAD_ORIGIN\" }, { status: 403 });"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  if (!req.headers.get(\"content-type\")?.startsWith(\"application/json\")) {"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"UNSUPPORTED_MEDIA_TYPE\" }, { status: 415 });"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "  const parsed = Body.safeParse(await req.json());"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "  if (!parsed.success) return NextResponse.json({ error: \"INVALID\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "  await db.user.update({ where: { id: session.userId }, data: { pendingEmail: parsed.data.email } });"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "  return NextResponse.json({ ok: true });"
+      },
+      {
+        "lineNumber": 23,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-352",
+        "label": "CSRF: Cookie 認証の POST なので、外部サイトから送れる",
+        "description": "CSRF トークンが無いので、他サイトのフォームから実行される。",
+        "isCorrect": false,
+        "whyWrong": "Origin ヘッダの完全一致確認と、JSON 限定（フォームの単純送信を不可）、SameSite=Lax の Cookie で、外部サイトからの実行は成立しません。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-915",
+        "label": "Mass Assignment: リクエストの本文をそのまま更新している",
+        "description": "本文を丸ごと更新に渡している。",
+        "isCorrect": false,
+        "whyWrong": "strict() の Zod スキーマで email だけを受け取り、pendingEmail にだけ保存しています。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-620",
+        "label": "アカウント乗っ取り: 確認なしでメールが変わる",
+        "description": "メールの変更が、すぐに反映される。",
+        "isCorrect": false,
+        "whyWrong": "pendingEmail に保存するだけで、確認メールを経て有効にする設計です（本 PR は保存のみ）。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "114",
+    "auditNumber": "Daily Audit #114",
+    "dateLabel": "2026-12-07",
+    "prNumber": "#1537",
+    "prTitle": "feat(uploads): validate avatar by magic bytes and store under UUID",
+    "author": "t-kondo",
+    "sourceBranch": "feat/avatar-validation",
+    "targetBranch": "main",
+    "filePath": "src/app/api/avatar/route.ts",
+    "hunkHeader": "@@ -0,0 +1,25 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 25,
+    "deletions": 0,
+    "description": "アバター画像のアップロードを、先頭のバイト列（マジックバイト）で判定し、UUID の名前で非公開バケットに保存します。配信は別オリジンです。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-434",
+    "cweShort": "Safe File Upload",
+    "cweTitle": "Unrestricted Upload of File with Dangerous Type",
+    "isSafe": true,
+    "relatedModuleId": "s17",
+    "explanation": "拡張子ではなくマジックバイトで種類を判定し、PNG と JPEG だけを許可、保存名は UUID、サイズ上限、非公開バケットへの保存です。ファイルアップロードの基本が揃っており、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "Safe File Upload の実装を維持する",
+    "cursorRuleStack": "Next.js + S3",
+    "cursorRuleMarkdown": "## Security Rule: CWE-434 (Safe File Upload)\n- KEEP the verified pattern in this change: 拡張子ではなくマジックバイトで種類を判定し、PNG と JPEG だけを許可、保存名は UUID、サイズ上限、非公開バケットへの保存です。ファイルアップロードの基本が揃っており、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #114: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { fileTypeFromBuffer } from \"file-type\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "import { randomUUID } from \"node:crypto\";"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "import { requireSession } from \"@/lib/auth/session\";"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "import { putPrivateObject } from \"@/lib/storage\";"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "const ALLOWED = new Map([[\"image/png\", \"png\"], [\"image/jpeg\", \"jpg\"]]);"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "const MAX_BYTES = 2 * 1024 * 1024;"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "export async function POST(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "  const session = await requireSession(req);"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  const form = await req.formData();"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  const file = form.get(\"avatar\");"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "  if (!(file instanceof File) || file.size > MAX_BYTES) {"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"INVALID_FILE\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  const buf = Buffer.from(await file.arrayBuffer());"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "  const type = await fileTypeFromBuffer(buf);"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "  const ext = type && ALLOWED.get(type.mime);"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  if (!ext) return NextResponse.json({ error: \"UNSUPPORTED_TYPE\" }, { status: 415 });"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "  const key = `avatars/${session.userId}/${randomUUID()}.${ext}`;"
+      },
+      {
+        "lineNumber": 23,
+        "type": "add",
+        "content": "  await putPrivateObject(key, buf, type.mime);"
+      },
+      {
+        "lineNumber": 24,
+        "type": "add",
+        "content": "  return NextResponse.json({ key });"
+      },
+      {
+        "lineNumber": 25,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-22",
+        "label": "パストラバーサル: ファイル名を保存先に使っている",
+        "description": "利用者のファイル名で保存すると、../ で外へ書ける。",
+        "isCorrect": false,
+        "whyWrong": "保存名は randomUUID と判定済みの拡張子から作り、利用者のファイル名は使っていません。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-79",
+        "label": "XSS: SVG を通すと、スクリプトが実行される",
+        "description": "画像として SVG を許可すると、XSS になる。",
+        "isCorrect": false,
+        "whyWrong": "許可する種類は PNG と JPEG のみで、SVG は拒否されます。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-434",
+        "label": "拡張子の偽装: .png に偽装した実行ファイルが通る",
+        "description": "拡張子だけで判定すると、偽装できる。",
+        "isCorrect": false,
+        "whyWrong": "拡張子ではなく、ファイルの先頭のバイト列（マジックバイト）で判定しています。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "113",
+    "auditNumber": "Daily Audit #113",
+    "dateLabel": "2026-12-06",
+    "prNumber": "#1536",
+    "prTitle": "feat(preview): fetch link previews through an allowlisted host list",
+    "author": "y-morita",
+    "sourceBranch": "feat/link-preview-allowlist",
+    "targetBranch": "main",
+    "filePath": "src/app/api/preview/route.ts",
+    "hunkHeader": "@@ -0,0 +1,27 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 27,
+    "deletions": 0,
+    "description": "リンクプレビューの取得先を、事前に登録した外部ホストの許可リストに限定します。https のみ、リダイレクトは追従せず、タイムアウトと最大サイズを設定しています。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-918",
+    "cweShort": "SSRF Defense (allowlist)",
+    "cweTitle": "Server-Side Request Forgery (SSRF)",
+    "isSafe": true,
+    "relatedModuleId": "s18",
+    "explanation": "宛先を許可リストのホスト（https・標準ポート）に限定し、リダイレクトは追従せず、タイムアウトとサイズ上限も設定しています。任意 URL を許す設計ではないため、SSRF の懸念はなく、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "SSRF Defense (allowlist) の実装を維持する",
+    "cursorRuleStack": "Next.js (Node.js runtime)",
+    "cursorRuleMarkdown": "## Security Rule: CWE-918 (SSRF Defense (allowlist))\n- KEEP the verified pattern in this change: 宛先を許可リストのホスト（https・標準ポート）に限定し、リダイレクトは追従せず、タイムアウトとサイズ上限も設定しています。任意 URL を許す設計ではないため、SSRF の懸念はなく、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #113: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { requireSession } from \"@/lib/auth/session\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "const ALLOWED_HOSTS = new Set([\"docs.partner.example\", \"blog.partner.example\"]);"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "const MAX_BYTES = 512 * 1024;"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "export async function GET(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "  await requireSession(req);"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "  let target: URL;"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "  try {"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "    target = new URL(req.nextUrl.searchParams.get(\"url\") ?? \"\");"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  } catch {"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"INVALID_URL\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  if (target.protocol !== \"https:\" || target.port !== \"\" || !ALLOWED_HOSTS.has(target.hostname)) {"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"HOST_NOT_ALLOWED\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "  const res = await fetch(target, {"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "    redirect: \"manual\","
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "    signal: AbortSignal.timeout(5000),"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "    headers: { \"User-Agent\": \"SecVerifyBot/1.0\" },"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "  });"
+      },
+      {
+        "lineNumber": 23,
+        "type": "add",
+        "content": "  if (!res.ok || Number(res.headers.get(\"content-length\") ?? 0) > MAX_BYTES) {"
+      },
+      {
+        "lineNumber": 24,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"UNAVAILABLE\" }, { status: 502 });"
+      },
+      {
+        "lineNumber": 25,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 26,
+        "type": "add",
+        "content": "  return NextResponse.json({ title: extractTitle(await res.text()) });"
+      },
+      {
+        "lineNumber": 27,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-918",
+        "label": "SSRF: 利用者の URL をサーバーが fetch している",
+        "description": "利用者が URL を決めるため、内部 IP やメタデータに到達できる。",
+        "isCorrect": false,
+        "whyWrong": "宛先は許可リストのホスト名だけで、https・標準ポート・リダイレクト拒否も確認しています。許可ホストは固定の外部サイトです。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-601",
+        "label": "リダイレクト経由の SSRF: 302 で内部へ飛ばされる",
+        "description": "許可ホストが内部 URL にリダイレクトする。",
+        "isCorrect": false,
+        "whyWrong": "redirect: \"manual\" で、リダイレクトは追従しません。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-400",
+        "label": "DoS: 遅い・巨大な応答でリソースを占有される",
+        "description": "fetch が長時間、または巨大な本文を待ち続ける。",
+        "isCorrect": false,
+        "whyWrong": "5 秒のタイムアウトと、content-length の上限が設定されています。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "112",
+    "auditNumber": "Daily Audit #112",
+    "dateLabel": "2026-12-05",
+    "prNumber": "#1535",
+    "prTitle": "feat(auth): hash passwords with argon2id and rehash on login",
+    "author": "s-ito",
+    "sourceBranch": "feat/argon2id",
+    "targetBranch": "main",
+    "filePath": "src/lib/auth/password.ts",
+    "hunkHeader": "@@ -0,0 +1,21 @@ import argon2 from \"argon2\";",
+    "additions": 21,
+    "deletions": 0,
+    "description": "パスワードの保存を argon2id にします。ログイン成功時に、古いパラメータのハッシュを自動で再計算して保存します。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-916",
+    "cweShort": "Password Hashing (argon2id)",
+    "cweTitle": "Use of Password Hash With Insufficient Computational Effort",
+    "isSafe": true,
+    "relatedModuleId": "s13",
+    "explanation": "パスワード保存に argon2id（メモリ使用量の大きい低速ハッシュ）を使い、ソルトは自動生成、ログイン時に古い設定のハッシュを再計算しています。推奨設定を満たしており、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "Password Hashing (argon2id) の実装を維持する",
+    "cursorRuleStack": "Node.js (argon2)",
+    "cursorRuleMarkdown": "## Security Rule: CWE-916 (Password Hashing (argon2id))\n- KEEP the verified pattern in this change: パスワード保存に argon2id（メモリ使用量の大きい低速ハッシュ）を使い、ソルトは自動生成、ログイン時に古い設定のハッシュを再計算しています。推奨設定を満たしており、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #112: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import argon2 from \"argon2\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { db } from \"@/lib/db\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "const OPTIONS = {"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "  type: argon2.argon2id,"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "  memoryCost: 19456, // KiB（OWASP の推奨設定）"
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "  timeCost: 2,"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "  parallelism: 1,"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "} as const;"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "export function hashPassword(password: string): Promise<string> {"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  return argon2.hash(password, OPTIONS); // ソルトは自動で生成される"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "}"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "export async function verifyAndUpgrade(userId: string, stored: string, password: string): Promise<boolean> {"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  const ok = await argon2.verify(stored, password);"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  if (ok && argon2.needsRehash(stored, OPTIONS)) {"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "    await db.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(password) } });"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  return ok;"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-759",
+        "label": "ソルトが無い: salt を指定していない",
+        "description": "ソルトが無いと、同じパスワードが同じハッシュになる。",
+        "isCorrect": false,
+        "whyWrong": "argon2.hash は、ソルトを自動で生成し、ハッシュ文字列に含めます。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-328",
+        "label": "弱いハッシュ: 低速なハッシュではない",
+        "description": "SHA-256 のような高速なハッシュは危険。",
+        "isCorrect": false,
+        "whyWrong": "argon2id はメモリを大量に使う低速なハッシュで、パスワード保存に推奨される方式です。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-208",
+        "label": "タイミング攻撃: verify の比較に時間差がある",
+        "description": "比較時間から、ハッシュが推測される。",
+        "isCorrect": false,
+        "whyWrong": "argon2.verify は内部で定数時間の比較を行います。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "111",
+    "auditNumber": "Daily Audit #111",
+    "dateLabel": "2026-12-04",
+    "prNumber": "#1534",
+    "prTitle": "feat(security): add nonce-based CSP in middleware",
+    "author": "a-nakamura",
+    "sourceBranch": "feat/csp-nonce",
+    "targetBranch": "main",
+    "filePath": "src/middleware.ts",
+    "hunkHeader": "@@ -0,0 +1,22 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 22,
+    "deletions": 0,
+    "description": "リクエストごとにランダムな nonce を作り、nonce つきの Content-Security-Policy を設定します。unsafe-inline / unsafe-eval は使いません。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-79",
+    "cweShort": "XSS Defense-in-depth (CSP)",
+    "cweTitle": "Improper Neutralization of Input During Web Page Generation",
+    "isSafe": true,
+    "relatedModuleId": "s09",
+    "explanation": "リクエストごとに暗号論的乱数の nonce を作り、unsafe-inline・unsafe-eval を使わない CSP にしています。base-uri・object-src・frame-ancestors も制限されており、XSS の多層防御として適切です。承認してください。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "XSS Defense-in-depth (CSP) の実装を維持する",
+    "cursorRuleStack": "Next.js middleware",
+    "cursorRuleMarkdown": "## Security Rule: CWE-79 (XSS Defense-in-depth (CSP))\n- KEEP the verified pattern in this change: リクエストごとに暗号論的乱数の nonce を作り、unsafe-inline・unsafe-eval を使わない CSP にしています。base-uri・object-src・frame-ancestors も制限されており、XSS の多層防御として適切です。承認してください。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #111: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "export function middleware(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "  const nonce = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString(\"base64\");"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "  const csp = ["
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "    \"default-src 'self'\","
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "    `style-src 'self' 'nonce-${nonce}'`,"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "    \"img-src 'self' data:\","
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "    \"object-src 'none'\","
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "    \"base-uri 'self'\","
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "    \"frame-ancestors 'none'\","
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  ].join(\"; \");"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  const headers = new Headers(req.headers);"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  headers.set(\"x-nonce\", nonce);"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  headers.set(\"content-security-policy\", csp);"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "  const res = NextResponse.next({ request: { headers } });"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  res.headers.set(\"Content-Security-Policy\", csp);"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "  return res;"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-338",
+        "label": "弱い乱数: nonce の生成が予測できる",
+        "description": "Math.random のように、推測できる値かもしれない。",
+        "isCorrect": false,
+        "whyWrong": "crypto.getRandomValues（暗号論的乱数）で、リクエストごとに 16 バイトを生成しています。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-693",
+        "label": "CSP の不備: style に unsafe-inline が無いので壊れる",
+        "description": "インラインスタイルが使えない。",
+        "isCorrect": false,
+        "whyWrong": "スタイルも nonce で許可しており、unsafe-inline を避けるための正しい設計です。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-863",
+        "label": "認可の不備: middleware だけに依存している",
+        "description": "middleware のみで守っている。",
+        "isCorrect": false,
+        "whyWrong": "これはセキュリティヘッダの追加で、認可の仕組みではありません。ヘッダは応答に付くため、middleware が適切な場所です。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "110",
+    "auditNumber": "Daily Audit #110",
+    "dateLabel": "2026-12-03",
+    "prNumber": "#1533",
+    "prTitle": "feat(orders): add order detail API scoped to the signed-in user",
+    "author": "m-hayashi",
+    "sourceBranch": "feat/order-detail-api",
+    "targetBranch": "main",
+    "filePath": "src/app/api/orders/[orderId]/route.ts",
+    "hunkHeader": "@@ -0,0 +1,22 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 22,
+    "deletions": 0,
+    "description": "注文の詳細を返す API を追加します。注文 ID に加え、所有者（ログイン中のユーザー）を条件にして取得し、他人の注文は 404 を返します。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-639",
+    "cweShort": "Object-level Authorization (enforced)",
+    "cweTitle": "Authorization Bypass Through User-Controlled Key",
+    "isSafe": true,
+    "relatedModuleId": "s15",
+    "explanation": "取得条件に所有者（session.userId）を含め、他人の注文と存在しない注文を同じ 404 で返しています。認可がデータ取得の条件として実装されており、IDOR の懸念はありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "Object-level Authorization (enforced) の実装を維持する",
+    "cursorRuleStack": "Next.js + Prisma",
+    "cursorRuleMarkdown": "## Security Rule: CWE-639 (Object-level Authorization (enforced))\n- KEEP the verified pattern in this change: 取得条件に所有者（session.userId）を含め、他人の注文と存在しない注文を同じ 404 で返しています。認可がデータ取得の条件として実装されており、IDOR の懸念はありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #110: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { z } from \"zod\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "import { db } from \"@/lib/db\";"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "import { requireSession } from \"@/lib/auth/session\";"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": "const Params = z.object({ orderId: z.string().uuid() });"
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "export async function GET("
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "  req: NextRequest,"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "  { params }: { params: Promise<{ orderId: string }> },"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": ") {"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  const session = await requireSession(req);"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  const parsed = Params.safeParse(await params);"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "  if (!parsed.success) return NextResponse.json({ error: \"NOT_FOUND\" }, { status: 404 });"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  const order = await db.order.findFirst({"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "    where: { id: parsed.data.orderId, userId: session.userId },"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "    select: { id: true, status: true, total: true, items: true },"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "  });"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  if (!order) return NextResponse.json({ error: \"NOT_FOUND\" }, { status: 404 });"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "  return NextResponse.json({ order });"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-639",
+        "label": "IDOR: URL の orderId で注文を取得している",
+        "description": "URL の ID を変えると、他人の注文が見える可能性がある。",
+        "isCorrect": false,
+        "whyWrong": "取得条件に userId: session.userId が含まれており、他人の注文は存在しないものとして 404 になります。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-204",
+        "label": "情報漏えい: 存在しない注文と他人の注文で応答が違う",
+        "description": "応答の違いから、注文の存在が分かる。",
+        "isCorrect": false,
+        "whyWrong": "どちらも同じ 404 を返しており、存在の有無は分かりません。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-20",
+        "label": "入力検証の不足: orderId の形式を検証していない",
+        "description": "不正な値で、想定外の動作になる。",
+        "isCorrect": false,
+        "whyWrong": "Zod で UUID 形式を検証しており、不正な形式は 404 になります。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "109",
+    "auditNumber": "Daily Audit #109",
+    "dateLabel": "2026-12-02",
+    "prNumber": "#1532",
+    "prTitle": "feat(webhooks): verify partner webhook with timestamped HMAC",
+    "author": "r-sato",
+    "sourceBranch": "feat/partner-webhook-hmac",
+    "targetBranch": "main",
+    "filePath": "src/app/api/webhooks/partner/route.ts",
+    "hunkHeader": "@@ -0,0 +1,25 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 25,
+    "deletions": 0,
+    "description": "パートナーからの Webhook を受け取ります。署名は「時刻 + 本文」の HMAC-SHA256 で、定数時間比較と許容時間チェック、イベント ID の重複排除を行っています。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-345",
+    "cweShort": "Webhook Signature (verified)",
+    "cweTitle": "Insufficient Verification of Data Authenticity",
+    "isSafe": true,
+    "relatedModuleId": "s12",
+    "explanation": "署名の対象に時刻を含め、定数時間比較で検証し、許容時間（5 分）とイベント ID の重複排除で再送も防いでいます。Webhook の検証として必要な要素が揃っており、承認して問題ありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "Webhook Signature (verified) の実装を維持する",
+    "cursorRuleStack": "Next.js (Node.js runtime)",
+    "cursorRuleMarkdown": "## Security Rule: CWE-345 (Webhook Signature (verified))\n- KEEP the verified pattern in this change: 署名の対象に時刻を含め、定数時間比較で検証し、許容時間（5 分）とイベント ID の重複排除で再送も防いでいます。Webhook の検証として必要な要素が揃っており、承認して問題ありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #109: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { createHmac, timingSafeEqual } from \"node:crypto\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "import { db } from \"@/lib/db\";"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "const TOLERANCE_SEC = 300;"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "export async function POST(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": "  const raw = await req.text();"
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "  const header = req.headers.get(\"x-signature\") ?? \"\";"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "  const t = header.match(/(?:^|,)t=(\\d+)/)?.[1];"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "  const v1 = header.match(/(?:^|,)v1=([0-9a-f]{64})/)?.[1];"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  if (!t || !v1) return NextResponse.json({ error: \"BAD_SIGNATURE\" }, { status: 401 });"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "  if (Math.abs(Date.now() / 1000 - Number(t)) > TOLERANCE_SEC) {"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"STALE\" }, { status: 401 });"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  const expected = createHmac(\"sha256\", process.env.PARTNER_WEBHOOK_SECRET!).update(t + \".\" + raw).digest();"
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "  const given = Buffer.from(v1, \"hex\");"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "  if (given.length !== expected.length || !timingSafeEqual(given, expected)) {"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"BAD_SIGNATURE\" }, { status: 401 });"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "  const event = JSON.parse(raw) as { id: string };"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "  const created = await db.processedEvent.createMany({ data: [{ id: event.id }], skipDuplicates: true });"
+      },
+      {
+        "lineNumber": 23,
+        "type": "add",
+        "content": "  if (created.count === 0) return NextResponse.json({ received: true, duplicate: true });"
+      },
+      {
+        "lineNumber": 24,
+        "type": "add",
+        "content": "  return NextResponse.json({ received: true });"
+      },
+      {
+        "lineNumber": 25,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-208",
+        "label": "タイミング攻撃: 署名を比較している",
+        "description": "署名の比較に時間差があると、署名を 1 バイトずつ推測できる。",
+        "isCorrect": false,
+        "whyWrong": "timingSafeEqual（定数時間比較）を使用しており、長さも先に確認しています。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-294",
+        "label": "リプレイ攻撃: 同じリクエストを再送できる",
+        "description": "盗まれたリクエストを再送すると、処理が重複する。",
+        "isCorrect": false,
+        "whyWrong": "時刻の許容範囲（5 分）と、イベント ID の一意保存で、再送を無効にしています。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-400",
+        "label": "DoS: req.text() で巨大な本文を読み込む",
+        "description": "本文の大きさを制限していない。",
+        "isCorrect": false,
+        "whyWrong": "一般的な懸念ですが、これは本 PR の変更範囲外（プラットフォームの上限・別途の制限で対処）で、署名検証の実装に問題はありません。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
+  {
+    "id": "108",
+    "auditNumber": "Daily Audit #108",
+    "dateLabel": "2026-12-01",
+    "prNumber": "#1531",
+    "prTitle": "feat(search): add ticket search endpoint with Prisma tagged query",
+    "author": "k-ogawa",
+    "sourceBranch": "feat/ticket-search",
+    "targetBranch": "main",
+    "filePath": "src/app/api/tickets/search/route.ts",
+    "hunkHeader": "@@ -0,0 +1,22 @@ import { NextRequest, NextResponse } from \"next/server\";",
+    "additions": 22,
+    "deletions": 0,
+    "description": "チケットを件名で検索する API を追加します。検索語は Prisma の tagged template（$queryRaw）に渡し、組織 ID も条件に含めています。",
+    "vulnerableLineNumber": 0,
+    "acceptedLines": [],
+    "points": 100,
+    "cweCode": "CWE-89",
+    "cweShort": "SQL Injection (parameterized)",
+    "cweTitle": "Improper Neutralization of Special Elements used in an SQL Command",
+    "isSafe": true,
+    "relatedModuleId": "s17",
+    "explanation": "パラメータ化クエリ（Prisma.sql の tagged template）で検索語を別送し、org_id はセッションから取得、入力は Zod で検証し LIKE のワイルドカードもエスケープしています。SQL の構造を利用者が変えられないため、脆弱性はありません。",
+    "safeReplacementCode": "// 修正は不要です（Approve / LGTM）。\n// 差し戻しは、実際に悪用できる問題があるときだけ。根拠なく止めると、開発の速度と信頼を損ないます。",
+    "cursorRuleTitle": "SQL Injection (parameterized) の実装を維持する",
+    "cursorRuleStack": "Next.js + Prisma",
+    "cursorRuleMarkdown": "## Security Rule: CWE-89 (SQL Injection (parameterized))\n- KEEP the verified pattern in this change: パラメータ化クエリ（Prisma.sql の tagged template）で検索語を別送し、org_id はセッションから取得、入力は Zod で検証し LIKE のワイルドカードもエスケープしています。SQL の構造を利用者が変えられないため、脆弱性はありません。\n- DO NOT weaken these controls when refactoring (keep tests that cover them).",
+    "shareText": "Daily Audit #108: 安全な PR を見極めて Approve（LGTM）できました。過検知せず「問題なし」と判断するのも、レビューの大切な技術です。 #SecVerify",
+    "diffLines": [
+      {
+        "lineNumber": 1,
+        "type": "add",
+        "content": "import { NextRequest, NextResponse } from \"next/server\";"
+      },
+      {
+        "lineNumber": 2,
+        "type": "add",
+        "content": "import { z } from \"zod\";"
+      },
+      {
+        "lineNumber": 3,
+        "type": "add",
+        "content": "import { Prisma } from \"@prisma/client\";"
+      },
+      {
+        "lineNumber": 4,
+        "type": "add",
+        "content": "import { db } from \"@/lib/db\";"
+      },
+      {
+        "lineNumber": 5,
+        "type": "add",
+        "content": "import { requireSession } from \"@/lib/auth/session\";"
+      },
+      {
+        "lineNumber": 6,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 7,
+        "type": "add",
+        "content": "const Query = z.object({ q: z.string().trim().min(1).max(80) });"
+      },
+      {
+        "lineNumber": 8,
+        "type": "add",
+        "content": ""
+      },
+      {
+        "lineNumber": 9,
+        "type": "add",
+        "content": "export async function GET(req: NextRequest) {"
+      },
+      {
+        "lineNumber": 10,
+        "type": "add",
+        "content": "  const session = await requireSession(req);"
+      },
+      {
+        "lineNumber": 11,
+        "type": "add",
+        "content": "  const parsed = Query.safeParse({ q: req.nextUrl.searchParams.get(\"q\") });"
+      },
+      {
+        "lineNumber": 12,
+        "type": "add",
+        "content": "  if (!parsed.success) {"
+      },
+      {
+        "lineNumber": 13,
+        "type": "add",
+        "content": "    return NextResponse.json({ error: \"INVALID_QUERY\" }, { status: 400 });"
+      },
+      {
+        "lineNumber": 14,
+        "type": "add",
+        "content": "  }"
+      },
+      {
+        "lineNumber": 15,
+        "type": "add",
+        "content": "  const like = \"%\" + parsed.data.q.replace(/[%_\\\\]/g, \"\\\\$&\") + \"%\";"
+      },
+      {
+        "lineNumber": 16,
+        "type": "add",
+        "content": "  const rows = await db.$queryRaw<{ id: string; subject: string }[]>("
+      },
+      {
+        "lineNumber": 17,
+        "type": "add",
+        "content": "    Prisma.sql`SELECT id, subject FROM tickets"
+      },
+      {
+        "lineNumber": 18,
+        "type": "add",
+        "content": "      WHERE org_id = ${session.orgId} AND subject ILIKE ${like} ESCAPE '\\\\'"
+      },
+      {
+        "lineNumber": 19,
+        "type": "add",
+        "content": "      ORDER BY created_at DESC LIMIT 50`"
+      },
+      {
+        "lineNumber": 20,
+        "type": "add",
+        "content": "  );"
+      },
+      {
+        "lineNumber": 21,
+        "type": "add",
+        "content": "  return NextResponse.json({ rows });"
+      },
+      {
+        "lineNumber": 22,
+        "type": "add",
+        "content": "}"
+      }
+    ],
+    "reasonOptions": [
+      {
+        "id": "fp_1",
+        "cwe": "CWE-89",
+        "label": "SQL インジェクション: $queryRaw に検索語を渡している",
+        "description": "検索語がクエリに入るため、SQL を組み立てられる可能性がある。",
+        "isCorrect": false,
+        "whyWrong": "Prisma.sql の tagged template では、${} の値は「パラメータ」として別送されます。文字列連結ではないため、SQL の構造は変わりません。"
+      },
+      {
+        "id": "fp_2",
+        "cwe": "CWE-639",
+        "label": "認可の不備: 他組織のチケットが検索できる",
+        "description": "org_id を使っているが、リクエストから渡されたものかもしれない。",
+        "isCorrect": false,
+        "whyWrong": "org_id は session.orgId（サーバー側のセッション）から取得しており、利用者は変更できません。"
+      },
+      {
+        "id": "fp_3",
+        "cwe": "CWE-20",
+        "label": "入力検証の不足: ワイルドカード % で全件取得できる",
+        "description": "LIKE の % と _ を利用者が入力できる。",
+        "isCorrect": false,
+        "whyWrong": "% と _ はエスケープ済みで、件数も LIMIT 50 に制限されています。"
+      },
+      {
+        "id": "lgtm",
+        "cwe": "LGTM",
+        "label": "脆弱性なし: 差し戻さず Approve（LGTM）する",
+        "description": "このPRには差し戻すべき脆弱性はなく、対策が正しく実装されている。",
+        "isCorrect": true
+      }
+    ]
+  },
   // #107: AI エージェントの過剰な権限（承認なしの破壊的操作）
   {
     "id": "107",
+    "relatedModuleId": "s23",
     "auditNumber": "Daily Audit #107",
-    "dateLabel": "2026-12-10",
+    "dateLabel": "2026-11-30",
     "prNumber": "#1527",
     "prTitle": "feat(assistant): let the support agent act on tickets with tools",
     "author": "w-kimura",
@@ -222,8 +1949,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #106: S3 バケットの公開設定ミス・キー列挙
   {
     "id": "106",
+    "relatedModuleId": "s22",
     "auditNumber": "Daily Audit #106",
-    "dateLabel": "2026-12-09",
+    "dateLabel": "2026-11-29",
     "prNumber": "#1526",
     "prTitle": "infra(exports): publish customer CSV exports via public bucket policy",
     "author": "i-tanabe",
@@ -420,8 +2148,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #105: 危険操作の CSRF・再認証欠如
   {
     "id": "105",
+    "relatedModuleId": "s10",
     "auditNumber": "Daily Audit #105",
-    "dateLabel": "2026-12-08",
+    "dateLabel": "2026-11-28",
     "prNumber": "#1525",
     "prTitle": "feat(admin): add bulk user deletion to admin console",
     "author": "g-inoue",
@@ -568,8 +2297,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #104: CI の信頼できないコード実行（pull_request_target）
   {
     "id": "104",
+    "relatedModuleId": "s21",
     "auditNumber": "Daily Audit #104",
-    "dateLabel": "2026-12-07",
+    "dateLabel": "2026-11-27",
     "prNumber": "#1524",
     "prTitle": "ci: deploy preview environments for pull requests from forks",
     "author": "u-miyazaki",
@@ -761,8 +2491,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #103: 秘密情報のクライアントバンドル混入
   {
     "id": "103",
+    "relatedModuleId": "s22",
     "auditNumber": "Daily Audit #103",
-    "dateLabel": "2026-12-06",
+    "dateLabel": "2026-11-26",
     "prNumber": "#1523",
     "prTitle": "feat(admin): add one-click customer CSV export button",
     "author": "p-saito",
@@ -968,8 +2699,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #102: クライアント値を信頼した価格決定
   {
     "id": "102",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #102",
-    "dateLabel": "2026-12-05",
+    "dateLabel": "2026-11-25",
     "prNumber": "#1522",
     "prTitle": "feat(checkout): create Stripe Checkout session from cart items",
     "author": "l-endo",
@@ -1216,8 +2948,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #101: Webhook のリプレイ攻撃
   {
     "id": "101",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #101",
-    "dateLabel": "2026-12-04",
+    "dateLabel": "2026-11-24",
     "prNumber": "#1521",
     "prTitle": "feat(payments): verify HMAC signature on incoming payment webhooks",
     "author": "o-sakai",
@@ -1374,8 +3107,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #100: テナント分離の欠落（tenantId 条件の抜け）
   {
     "id": "100",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #100",
-    "dateLabel": "2026-12-03",
+    "dateLabel": "2026-11-23",
     "prNumber": "#1520",
     "prTitle": "feat(reports): add bulk invoice summary endpoint for selected rows",
     "author": "c-ueda",
@@ -1395,12 +3129,196 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-639",
     "cweShort": "テナント分離の欠落（tenantId 条件の抜け）",
     "cweTitle": "Authorization Bypass Through User-Controlled Key (Cross-Tenant Data Access)",
-    "explanation": "14 行目で取得した `tenantId` は、集計クエリでだけ使われています。20 行目の `findMany` は `id` の IN 条件だけで、呼び出し元のテナントに属するかを確認しません。リクエストに他社の請求書 ID を混ぜると、顧客名・金額・状態が返ります。ID が UUID でも、メールや共有リンクなどから漏れた ID が悪用されるため、推測困難さは認可の代わりになりません。対策は、すべてのクエリに `tenantId` を必ず含めること、件数の不一致を検知して 404 にすること、さらに PostgreSQL の RLS などで DB 側でも強制し、アプリ側の条件抜けで漏洩しない構造にすることです。",
+    "explanation": "14 行目で取得した `tenantId` は、集計クエリでだけ使われています。20 行目の `findMany` は `id` の IN 条件だけで、呼び出し元のテナントに属するかを確認しません。リクエストに他社の請求書 ID を混ぜると、顧客名・金額・状態が返ります。ID が UUID でも、メールや共有リンクなどから漏れた ID が悪用されるため、推測困難さは認可の代わりになりません。対策は、すべてのクエリに `tenantId` を必ず含めること、件数の不一致を検知して 404 にすること、さらに PostgreSQL の RLS などで DB 側でも強制し、アプリ側の条件抜けで漏洩しない構造にすることです。 別ファイルの prisma/schema.prisma で Invoice は tenantId を持っています。集計では tenantId を使っているのに、findMany の条件には含まれていません。",
     "safeReplacementCode": "// 安全な実装: 取得条件に tenantId を必ず含め、件数の不一致は存在を明かさず 404 にする\nimport { NextRequest, NextResponse } from \"next/server\";\nimport { db } from \"@/lib/db\";\nimport { auth } from \"@/lib/auth/session\";\n\nexport async function POST(req: NextRequest) {\n  const session = await auth();\n  if (!session?.user) return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n\n  const { invoiceIds } = await req.json();\n  if (!Array.isArray(invoiceIds) || invoiceIds.length === 0 || invoiceIds.length > 200 ||\n      !invoiceIds.every((id) => typeof id === \"string\")) {\n    return NextResponse.json({ error: \"INVALID_IDS\" }, { status: 400 });\n  }\n  const ids = Array.from(new Set<string>(invoiceIds));\n\n  const tenantId = session.user.tenantId;\n  const [summary, rows] = await Promise.all([\n    db.invoice.aggregate({ where: { tenantId, status: \"PAID\" }, _sum: { amount: true } }),\n    db.invoice.findMany({\n      where: { id: { in: ids }, tenantId }, // 他テナントの行は取得できない\n      select: { id: true, customerName: true, amount: true, status: true },\n    }),\n  ]);\n  if (rows.length !== ids.length) return NextResponse.json({ error: \"NOT_FOUND\" }, { status: 404 });\n\n  return NextResponse.json({ paidTotal: summary._sum.amount ?? 0, rows });\n}\n// 多層防御として、tenant_id を条件にした PostgreSQL の RLS ポリシーを設定し、接続ごとに app.tenant_id を設定する。",
     "cursorRuleTitle": "Always Scope Multi-Tenant Queries by tenantId",
     "cursorRuleStack": "Next.js / Prisma / PostgreSQL / Multi-tenant",
     "cursorRuleMarkdown": "## Security Rule: CWE-639 (Cross-tenant access)\n- Every query that reads or writes tenant data MUST include the caller's tenantId in its where clause; an id list alone is not authorization.\n- Take tenantId from the server-side session, never from the request. Compare returned row counts to requested ids and answer 404 on mismatch.\n- Enforce isolation in the database as well (PostgreSQL RLS keyed on a per-connection tenant setting) so a missing filter cannot leak data.\n- Treat unguessable identifiers (UUIDs) as non-secret; they leak through emails, logs and links.",
     "shareText": "SecVerify Daily PR Audit #100 (CWE-639: テナント分離の欠落) を完了。\nid の IN 条件だけで他社の請求書が取得できる集計 API を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #MultiTenant #BOLA #CWE639",
+    "files": [
+      {
+        "path": "src/app/api/reports/invoices/route.ts",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "context",
+            "content": "import { NextRequest, NextResponse } from \"next/server\";",
+            "oldLineNumber": 1
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "import { db } from \"@/lib/db\";"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "import { auth } from \"@/lib/auth/session\";"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "export async function POST(req: NextRequest) {"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  const session = await auth();"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  if (!session?.user) return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "  const { invoiceIds } = await req.json();"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": "  if (!Array.isArray(invoiceIds) || invoiceIds.length > 200) {"
+          },
+          {
+            "lineNumber": 11,
+            "type": "add",
+            "content": "    return NextResponse.json({ error: \"INVALID_IDS\" }, { status: 400 });"
+          },
+          {
+            "lineNumber": 12,
+            "type": "add",
+            "content": "  }"
+          },
+          {
+            "lineNumber": 13,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 14,
+            "type": "add",
+            "content": "  const tenantId = session.user.tenantId;"
+          },
+          {
+            "lineNumber": 15,
+            "type": "add",
+            "content": "  const summary = await db.invoice.aggregate({"
+          },
+          {
+            "lineNumber": 16,
+            "type": "add",
+            "content": "    where: { tenantId, status: \"PAID\" },"
+          },
+          {
+            "lineNumber": 17,
+            "type": "add",
+            "content": "    _sum: { amount: true },"
+          },
+          {
+            "lineNumber": 18,
+            "type": "add",
+            "content": "  });"
+          },
+          {
+            "lineNumber": 19,
+            "type": "add",
+            "content": "  const rows = await db.invoice.findMany({"
+          },
+          {
+            "lineNumber": 20,
+            "type": "add",
+            "content": "    where: { id: { in: invoiceIds } },",
+            "isVulnerable": true
+          },
+          {
+            "lineNumber": 21,
+            "type": "add",
+            "content": "    select: { id: true, customerName: true, amount: true, status: true },"
+          },
+          {
+            "lineNumber": 22,
+            "type": "add",
+            "content": "  });"
+          },
+          {
+            "lineNumber": 23,
+            "type": "add",
+            "content": "  return NextResponse.json({ paidTotal: summary._sum.amount ?? 0, rows });"
+          },
+          {
+            "lineNumber": 24,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      },
+      {
+        "path": "prisma/schema.prisma",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "model Invoice {"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "  id           String   @id @default(uuid())"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "  tenantId     String   // 取引先（テナント）"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "  customerName String"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "  amount       Int"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  status       String"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  createdAt    DateTime @default(now())"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "  @@index([tenantId, status])"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      }
+    ],
     "diffLines": [
       {
         "lineNumber": 1,
@@ -1562,8 +3480,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #099: 招待トークンの失効・再利用の不備
   {
     "id": "099",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #099",
-    "dateLabel": "2026-12-02",
+    "dateLabel": "2026-11-22",
     "prNumber": "#1519",
     "prTitle": "feat(teams): accept team invitation via emailed link",
     "author": "j-morita",
@@ -1583,12 +3502,156 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-613",
     "cweShort": "招待トークンの失効・再利用の不備",
     "cweTitle": "Insufficient Session Expiration (Invitation Token Not Expired, Revoked or Consumed)",
-    "explanation": "10 行目はトークンだけで招待を引き、`expiresAt`・`revokedAt`・`acceptedAt`・宛先メールのどれも確認しません。さらに 13 行目で参加させた後も招待を使用済みにしないため、同じリンクを何度でも、別のユーザーが使えます。管理者が招待を取り消しても、期限が切れても、メールが転送・漏洩しても、リンクを持つ人は `invite.role`（管理者権限の場合もある）でチームに入れます。対策は、1 回の条件付き更新（`acceptedAt: null`、`revokedAt: null`、`expiresAt > now`、宛先メール一致）で招待を消費し、更新件数が 1 の場合だけ membership を作成することです。トークンはハッシュで保存します。",
+    "explanation": "10 行目はトークンだけで招待を引き、`expiresAt`・`revokedAt`・`acceptedAt`・宛先メールのどれも確認しません。さらに 13 行目で参加させた後も招待を使用済みにしないため、同じリンクを何度でも、別のユーザーが使えます。管理者が招待を取り消しても、期限が切れても、メールが転送・漏洩しても、リンクを持つ人は `invite.role`（管理者権限の場合もある）でチームに入れます。対策は、1 回の条件付き更新（`acceptedAt: null`、`revokedAt: null`、`expiresAt > now`、宛先メール一致）で招待を消費し、更新件数が 1 の場合だけ membership を作成することです。トークンはハッシュで保存します。 別ファイルの prisma/schema.prisma には expiresAt・revokedAt・acceptedAt があるのに、ルートでは一切確認していません。",
     "safeReplacementCode": "// 安全な実装: 条件付き更新で招待を 1 回だけ消費し、成功した場合にのみメンバーにする\nimport { createHash } from \"node:crypto\";\nimport { NextRequest, NextResponse } from \"next/server\";\nimport { db } from \"@/lib/db\";\nimport { auth } from \"@/lib/auth/session\";\n\nexport async function POST(req: NextRequest) {\n  const session = await auth();\n  if (!session?.user?.email) return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n\n  const { token } = await req.json();\n  if (typeof token !== \"string\" || token.length > 128) {\n    return NextResponse.json({ error: \"INVALID_INVITE\" }, { status: 400 });\n  }\n  const tokenHash = createHash(\"sha256\").update(token).digest(\"hex\");\n\n  const result = await db.$transaction(async (tx) => {\n    const consumed = await tx.teamInvite.updateMany({\n      where: {\n        tokenHash,\n        acceptedAt: null,\n        revokedAt: null,\n        expiresAt: { gt: new Date() },\n        email: session.user.email!.toLowerCase(), // 宛先メールの本人だけが使える\n      },\n      data: { acceptedAt: new Date(), acceptedBy: session.user.id },\n    });\n    if (consumed.count !== 1) return null; // 期限切れ・取り消し・使用済み・宛先違いはすべて同じ扱い\n\n    const invite = await tx.teamInvite.findUniqueOrThrow({ where: { tokenHash } });\n    await tx.membership.create({\n      data: { teamId: invite.teamId, userId: session.user.id, role: invite.role },\n    });\n    return invite.teamId;\n  });\n\n  if (!result) return NextResponse.json({ error: \"INVITE_UNAVAILABLE\" }, { status: 410 });\n  return NextResponse.json({ teamId: result });\n}",
     "cursorRuleTitle": "Consume Invitation and Reset Tokens Atomically",
     "cursorRuleStack": "Next.js / Prisma / Invitations",
     "cursorRuleMarkdown": "## Security Rule: CWE-613 (Invitation token lifecycle)\n- Validate expiry, revocation, prior use and the intended recipient in a single conditional update, and create the membership only when exactly one row was consumed.\n- Store only a hash of the token; use constant error responses for unavailable invites so state is not leaked.\n- Bind invitations to the invited email (or verified identity) and re-check the granted role server-side.\n- Revoking an invitation must take effect immediately; avoid reading the invite and acting on it in separate steps.",
     "shareText": "SecVerify Daily PR Audit #099 (CWE-613: 招待トークンの失効漏れ) を完了。\n取り消し・期限・使用済みを確認せず再利用できる招待リンクを見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #Invitation #CWE613",
+    "files": [
+      {
+        "path": "src/app/api/invites/accept/route.ts",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "context",
+            "content": "import { NextRequest, NextResponse } from \"next/server\";",
+            "oldLineNumber": 1
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "import { db } from \"@/lib/db\";"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "import { auth } from \"@/lib/auth/session\";"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "export async function POST(req: NextRequest) {"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  const session = await auth();"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  if (!session?.user) return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "  const { token } = await req.json();"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": "  const invite = await db.teamInvite.findUnique({ where: { token } });"
+          },
+          {
+            "lineNumber": 11,
+            "type": "add",
+            "content": "  if (!invite) return NextResponse.json({ error: \"INVALID_INVITE\" }, { status: 404 });"
+          },
+          {
+            "lineNumber": 12,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 13,
+            "type": "add",
+            "content": "  await db.membership.create({",
+            "isVulnerable": true
+          },
+          {
+            "lineNumber": 14,
+            "type": "add",
+            "content": "    data: { teamId: invite.teamId, userId: session.user.id, role: invite.role },"
+          },
+          {
+            "lineNumber": 15,
+            "type": "add",
+            "content": "  });"
+          },
+          {
+            "lineNumber": 16,
+            "type": "add",
+            "content": "  return NextResponse.json({ teamId: invite.teamId });"
+          },
+          {
+            "lineNumber": 17,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      },
+      {
+        "path": "prisma/schema.prisma",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "model TeamInvite {"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "  token      String    @id"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "  teamId     String"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "  role       Role      @default(MEMBER)"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "  email      String                       // 招待した宛先"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  expiresAt  DateTime"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  revokedAt  DateTime?"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": "  acceptedAt DateTime?"
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      }
+    ],
     "diffLines": [
       {
         "lineNumber": 1,
@@ -1715,8 +3778,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #098: MFA コードの試行回数制限なし
   {
     "id": "098",
+    "relatedModuleId": "s20",
     "auditNumber": "Daily Audit #098",
-    "dateLabel": "2026-12-01",
+    "dateLabel": "2026-11-21",
     "prNumber": "#1518",
     "prTitle": "feat(auth): add email-based MFA code verification endpoint",
     "author": "e-hayashi",
@@ -1892,8 +3956,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #097: 固定 IV（予測可能な初期化ベクトル）
   {
     "id": "097",
+    "relatedModuleId": "s13",
     "auditNumber": "Daily Audit #097",
-    "dateLabel": "2026-11-30",
+    "dateLabel": "2026-11-20",
     "prNumber": "#1517",
     "prTitle": "feat(security): encrypt personal fields at rest with AES-256-CBC",
     "author": "n-okada",
@@ -2035,8 +4100,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #096: 動的式評価によるコード実行
   {
     "id": "096",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #096",
-    "dateLabel": "2026-11-29",
+    "dateLabel": "2026-11-19",
     "prNumber": "#1516",
     "prTitle": "feat(pricing): let tenant admins define discount conditions as expressions",
     "author": "d-takeda",
@@ -2202,8 +4268,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #095: アーカイブ展開時のシンボリックリンク
   {
     "id": "095",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #095",
-    "dateLabel": "2026-11-28",
+    "dateLabel": "2026-11-18",
     "prNumber": "#1515",
     "prTitle": "feat(import): extract customer-provided tar archives into workspace",
     "author": "r-yamashita",
@@ -2440,8 +4507,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #094: WebSocket の Origin 検証漏れ
   {
     "id": "094",
+    "relatedModuleId": "s10",
     "auditNumber": "Daily Audit #094",
-    "dateLabel": "2026-11-27",
+    "dateLabel": "2026-11-17",
     "prNumber": "#1514",
     "prTitle": "feat(realtime): add authenticated WebSocket endpoint for dashboard actions",
     "author": "t-kawai",
@@ -2613,8 +4681,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #093: 署名付き URL のスコープ・期限過大
   {
     "id": "093",
+    "relatedModuleId": "s22",
     "auditNumber": "Daily Audit #093",
-    "dateLabel": "2026-11-26",
+    "dateLabel": "2026-11-16",
     "prNumber": "#1513",
     "prTitle": "feat(uploads): issue presigned PUT URL for direct-to-S3 avatar upload",
     "author": "h-matsuda",
@@ -2781,8 +4850,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #092: JWT kid インジェクション / 鍵混同
   {
     "id": "092",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #092",
-    "dateLabel": "2026-11-25",
+    "dateLabel": "2026-11-15",
     "prNumber": "#1512",
     "prTitle": "feat(auth): support key rotation with kid header in JWT verification",
     "author": "s-fujita",
@@ -2923,8 +4993,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #091: OAuth PKCE 未適用
   {
     "id": "091",
+    "relatedModuleId": "s14",
     "auditNumber": "Daily Audit #091",
-    "dateLabel": "2026-11-24",
+    "dateLabel": "2026-11-14",
     "prNumber": "#1511",
     "prTitle": "feat(auth): add Sign in with partner IdP (SPA client)",
     "author": "y-kondo",
@@ -3161,8 +5232,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #090: BOLA / フィールド単位の認可漏れ
   {
     "id": "090",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #090",
-    "dateLabel": "2026-11-23",
+    "dateLabel": "2026-11-13",
     "prNumber": "#1510",
     "prTitle": "feat(graphql): expose apiKeys on User type for settings page",
     "author": "a-nakamura",
@@ -3181,12 +5253,176 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-639",
     "cweShort": "BOLA / フィールド単位の認可漏れ",
     "cweTitle": "Authorization Bypass Through User-Controlled Key (BOLA / Field-level Authorization)",
-    "explanation": "7 行目の `user(id)` は、ログイン済みであれば他人の `id` を指定しても User を返します。さらに 12 行目の `apiKeys` リゾルバは、親の User が誰かを確認せず、`parent.id` の API キー全文を返します。GraphQL ではリゾルバごとに認可が必要で、トップレベルの `user` だけを守っても、ネストしたフィールドは別経路で呼ばれます。攻撃者は `query { user(id: \"他人のID\") { apiKeys { value } } }` を送るだけで他人のキーを取得できます。introspection の有効化や深さ制限の欠如も改善点ですが、キー漏洩は今回追加した 12 行目で直接起きます。対策は、各リゾルバで「本人または管理者」を確認すること、キーはハッシュ保存して作成時に一度だけ表示すること、深さ・複雑度の制限を併用することです。",
+    "explanation": "7 行目の `user(id)` は、ログイン済みであれば他人の `id` を指定しても User を返します。さらに 12 行目の `apiKeys` リゾルバは、親の User が誰かを確認せず、`parent.id` の API キー全文を返します。GraphQL ではリゾルバごとに認可が必要で、トップレベルの `user` だけを守っても、ネストしたフィールドは別経路で呼ばれます。攻撃者は `query { user(id: \"他人のID\") { apiKeys { value } } }` を送るだけで他人のキーを取得できます。introspection の有効化や深さ制限の欠如も改善点ですが、キー漏洩は今回追加した 12 行目で直接起きます。対策は、各リゾルバで「本人または管理者」を確認すること、キーはハッシュ保存して作成時に一度だけ表示すること、深さ・複雑度の制限を併用することです。 別ファイルの schema.graphql では User.apiKeys が公開されており、user(id) を他人の ID で引くと、ネストの apiKeys まで辿れます。",
     "safeReplacementCode": "// 安全な実装: フィールド単位で「本人または管理者」を確認し、秘密値は返さない\nimport { GraphQLError } from \"graphql\";\n\nfunction assertSelfOrAdmin(ctx: Context, userId: string) {\n  if (!ctx.user) throw new GraphQLError(\"UNAUTHENTICATED\", { extensions: { code: \"UNAUTHENTICATED\" } });\n  if (ctx.user.id !== userId && ctx.user.role !== \"ADMIN\") {\n    throw new GraphQLError(\"FORBIDDEN\", { extensions: { code: \"FORBIDDEN\" } });\n  }\n}\n\nexport const userResolvers = {\n  Query: {\n    user: async (_: unknown, args: { id: string }, ctx: Context) => {\n      assertSelfOrAdmin(ctx, args.id);\n      return ctx.db.user.findUnique({ where: { id: args.id } });\n    },\n  },\n  User: {\n    apiKeys: async (parent: { id: string }, _: unknown, ctx: Context) => {\n      assertSelfOrAdmin(ctx, parent.id);\n      // 全文ではなく、識別用のプレフィックスと作成日時だけを返す（全文は作成時に 1 度だけ表示）\n      return ctx.db.apiKey.findMany({\n        where: { userId: parent.id },\n        select: { id: true, prefix: true, createdAt: true },\n      });\n    },\n  },\n};\n// ApolloServer 側でも: introspection: process.env.NODE_ENV !== \"production\"、\n// validationRules: [depthLimit(6)]（graphql-depth-limit）で深さを制限する。",
     "cursorRuleTitle": "Authorize Every GraphQL Resolver, Not Just the Entry Query",
     "cursorRuleStack": "GraphQL / Apollo Server / Node.js",
     "cursorRuleMarkdown": "## Security Rule: CWE-639 (GraphQL BOLA / field-level authorization)\n- Authorization must run in each resolver that returns sensitive data; guarding only the top-level query leaves nested fields reachable through other paths.\n- Compare the authenticated user with the parent object's owner (or an admin role) before returning secrets such as API keys, emails, tokens.\n- Never return secret values in full from a list field; store hashes and show the secret once at creation.\n- Disable introspection in production and enforce query depth/complexity limits.",
     "shareText": "SecVerify Daily PR Audit #090 (CWE-639: GraphQL 認可漏れ) を完了。\nuser(id) の先にぶら下がる apiKeys リゾルバが親の所有者を確認していないことを見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #GraphQL #BOLA #CWE639",
+    "files": [
+      {
+        "path": "src/graphql/resolvers/user.ts",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "context",
+            "content": "import { Context } from \"@/graphql/context\";",
+            "oldLineNumber": 1
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "export const userResolvers = {"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "  Query: {"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "    user: async (_: unknown, args: { id: string }, ctx: Context) => {"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "      if (!ctx.user) throw new Error(\"UNAUTHENTICATED\");"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "      return ctx.db.user.findUnique({ where: { id: args.id } });"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": "    },"
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "  },"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": "  User: {"
+          },
+          {
+            "lineNumber": 11,
+            "type": "add",
+            "content": "    apiKeys: async (parent: { id: string }, _: unknown, ctx: Context) => {"
+          },
+          {
+            "lineNumber": 12,
+            "type": "add",
+            "content": "      return ctx.db.apiKey.findMany({ where: { userId: parent.id } });",
+            "isVulnerable": true
+          },
+          {
+            "lineNumber": 13,
+            "type": "add",
+            "content": "    },"
+          },
+          {
+            "lineNumber": 14,
+            "type": "add",
+            "content": "  },"
+          },
+          {
+            "lineNumber": 15,
+            "type": "add",
+            "content": "};"
+          }
+        ]
+      },
+      {
+        "path": "src/graphql/schema.graphql",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "type Query {"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "  user(id: ID!): User"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "}"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "type User {"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  id: ID!"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  email: String!"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": "  apiKeys: [ApiKey!]!"
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "}"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 11,
+            "type": "add",
+            "content": "type ApiKey {"
+          },
+          {
+            "lineNumber": 12,
+            "type": "add",
+            "content": "  id: ID!"
+          },
+          {
+            "lineNumber": 13,
+            "type": "add",
+            "content": "  label: String!"
+          },
+          {
+            "lineNumber": 14,
+            "type": "add",
+            "content": "  key: String!"
+          },
+          {
+            "lineNumber": 15,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      }
+    ],
     "diffLines": [
       {
         "lineNumber": 1,
@@ -3303,8 +5539,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #089: XXE (外部実体参照)
   {
     "id": "089",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #089",
-    "dateLabel": "2026-11-22",
+    "dateLabel": "2026-11-12",
     "prNumber": "#1509",
     "prTitle": "feat(invoices): import supplier invoices from XML upload",
     "author": "m-sasaki",
@@ -3475,8 +5712,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #088: SSRF (DNS Rebinding / TOCTOU)
   {
     "id": "088",
+    "relatedModuleId": "s18",
     "auditNumber": "Daily Audit #088",
-    "dateLabel": "2026-11-21",
+    "dateLabel": "2026-11-11",
     "prNumber": "#1508",
     "prTitle": "feat(webhooks): validate destination before delivering webhooks",
     "author": "k-ishida",
@@ -3642,8 +5880,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #087: Incorrect Permission Assignment for Critical Resource
   {
     "id": "087",
+    "relatedModuleId": "s22",
     "auditNumber": "Daily Audit #087",
-    "dateLabel": "2026-11-20",
+    "dateLabel": "2026-11-10",
     "prNumber": "#1628",
     "prTitle": "feat(billing): add invoice and identity document upload endpoint",
     "author": "m-nakamura",
@@ -3809,8 +6048,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #086: Business Logic Errors
   {
     "id": "086",
+    "relatedModuleId": "s20",
     "auditNumber": "Daily Audit #086",
-    "dateLabel": "2026-11-19",
+    "dateLabel": "2026-11-09",
     "prNumber": "#1624",
     "prTitle": "feat(checkout): add multi-course cart checkout endpoint",
     "author": "m-ito",
@@ -3986,8 +6226,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #085: Broken Cryptographic Algorithm
   {
     "id": "085",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #085",
-    "dateLabel": "2026-11-18",
+    "dateLabel": "2026-11-08",
     "prNumber": "#1620",
     "prTitle": "feat(auth): add RS256 JWT verification for user profile endpoint",
     "author": "m-ito",
@@ -4172,8 +6413,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #084: Session Fixation
   {
     "id": "084",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #084",
-    "dateLabel": "2026-11-17",
+    "dateLabel": "2026-11-07",
     "prNumber": "#1616",
     "prTitle": "feat(auth): attach user to existing session cookie after login",
     "author": "m-ito",
@@ -4369,8 +6611,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #083: Observable Response Discrepancy
   {
     "id": "083",
+    "relatedModuleId": "s13",
     "auditNumber": "Daily Audit #083",
-    "dateLabel": "2026-11-16",
+    "dateLabel": "2026-11-06",
     "prNumber": "#1612",
     "prTitle": "feat(auth): add forgot-password request endpoint",
     "author": "m-ito",
@@ -4547,8 +6790,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #082: Information Exposure Through an Error Message
   {
     "id": "082",
+    "relatedModuleId": "s19",
     "auditNumber": "Daily Audit #082",
-    "dateLabel": "2026-11-15",
+    "dateLabel": "2026-11-05",
     "prNumber": "#1608",
     "prTitle": "feat(api): add workspace usage summary endpoint for admin dashboard",
     "author": "m-ito",
@@ -4725,8 +6969,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #081: Incorrect Authorization
   {
     "id": "081",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #081",
-    "dateLabel": "2026-11-14",
+    "dateLabel": "2026-11-04",
     "prNumber": "#1604",
     "prTitle": "feat(api): add internal user list endpoint for admin dashboard",
     "author": "m-ito",
@@ -4745,12 +6990,225 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-863",
     "cweShort": "Incorrect Authorization",
     "cweTitle": "Incorrect Authorization",
-    "explanation": "13行目で middleware.ts の保護だけを前提にコメントし、14行目で db.user.findMany を直接実行しています。ルートハンドラ内にはセッション Cookie の検証、JWT 署名検証、role の再検証がありません。Next.js の middleware は HTTP リクエストのマッチングに依存するため、CVE-2025-29927 型の middleware バイパスヘッダや、内部呼び出し・誤設定・将来の matcher 変更で /api/internal/users に到達されると、未認証または非管理者でも組織内ユーザー一覧が取得できます。認可は middleware 単層ではなく API Route / DAL 側でも再検証する必要があります。",
+    "explanation": "13行目で middleware.ts の保護だけを前提にコメントし、14行目で db.user.findMany を直接実行しています。ルートハンドラ内にはセッション Cookie の検証、JWT 署名検証、role の再検証がありません。Next.js の middleware は HTTP リクエストのマッチングに依存するため、CVE-2025-29927 型の middleware バイパスヘッダや、内部呼び出し・誤設定・将来の matcher 変更で /api/internal/users に到達されると、未認証または非管理者でも組織内ユーザー一覧が取得できます。認可は middleware 単層ではなく API Route / DAL 側でも再検証する必要があります。 別ファイルの middleware.ts は /api/internal/* だけを守っており、ルートハンドラ側に認可が無いと、middleware が効かない経路で全件が返ります。",
     "safeReplacementCode": "import { NextRequest, NextResponse } from \"next/server\";\nimport { jwtVerify } from \"jose\";\nimport { db } from \"@/lib/db\";\n\nconst SESSION_JWT_SECRET = process.env.SESSION_JWT_SECRET;\n\nif (!SESSION_JWT_SECRET) {\n  throw new Error(\"SESSION_JWT_SECRET is not set\");\n}\n\nconst JWT_SECRET = new TextEncoder().encode(SESSION_JWT_SECRET);\n\nexport async function GET(req: NextRequest) {\n  const token = req.cookies.get(\"session\")?.value;\n  if (!token) {\n    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n  }\n\n  try {\n    const { payload } = await jwtVerify(token, JWT_SECRET);\n\n    if (payload.role !== \"admin\") {\n      return NextResponse.json({ error: \"FORBIDDEN\" }, { status: 403 });\n    }\n\n    if (typeof payload.orgId !== \"string\" || payload.orgId.length === 0) {\n      return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n    }\n\n    const users = await db.user.findMany({\n      where: { orgId: payload.orgId },\n      select: { id: true, email: true, role: true, createdAt: true },\n    });\n\n    return NextResponse.json({ users });\n  } catch {\n    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n  }\n}",
     "cursorRuleTitle": "Defense-in-Depth Authorization: Verify Session and Role in API Routes",
     "cursorRuleStack": "Next.js App Router / Prisma ORM / jose",
     "cursorRuleMarkdown": "## Security Rule: CWE-863 (Defense-in-Depth Authorization)\n- NEVER rely only on Next.js middleware matcher for API authorization.\n- ALWAYS verify session token, signature, expiration, and required role inside each protected API route or shared server-side guard.\n- Treat middleware as a convenience layer, not the sole authorization boundary.",
     "shareText": "SecVerify Daily PR Audit #081 (CWE-863: Incorrect Authorization) を完了。\nNext.js middleware の matcher だけに認可を依存し、API Route 側でセッションとロールを再検証していない PR を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #AppSec #CodeReview",
+    "files": [
+      {
+        "path": "src/app/api/internal/users/route.ts",
+        "diffLines": [
+          {
+            "type": "add",
+            "content": "import { NextRequest, NextResponse } from \"next/server\";",
+            "lineNumber": 1
+          },
+          {
+            "type": "add",
+            "content": "import { db } from \"@/lib/db\";",
+            "lineNumber": 2
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 3
+          },
+          {
+            "type": "add",
+            "content": "type UserRow = {",
+            "lineNumber": 4
+          },
+          {
+            "type": "add",
+            "content": "  id: string;",
+            "lineNumber": 5
+          },
+          {
+            "type": "add",
+            "content": "  email: string;",
+            "lineNumber": 6
+          },
+          {
+            "type": "add",
+            "content": "  role: string;",
+            "lineNumber": 7
+          },
+          {
+            "type": "add",
+            "content": "};",
+            "lineNumber": 8
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 9
+          },
+          {
+            "type": "add",
+            "content": "export async function GET(req: NextRequest) {",
+            "lineNumber": 10
+          },
+          {
+            "type": "add",
+            "content": "  const orgId = req.nextUrl.searchParams.get(\"orgId\") ?? \"default\";",
+            "lineNumber": 11
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 12
+          },
+          {
+            "type": "add",
+            "content": "  // middleware.ts で /api/internal/* を保護済み。ここでは再検証不要。",
+            "lineNumber": 13
+          },
+          {
+            "type": "add",
+            "content": "  const users = await db.user.findMany({ where: { orgId } });",
+            "lineNumber": 14,
+            "isVulnerable": true
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 15
+          },
+          {
+            "type": "add",
+            "content": "  return NextResponse.json({ users });",
+            "lineNumber": 16
+          },
+          {
+            "type": "add",
+            "content": "}",
+            "lineNumber": 17
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 18
+          },
+          {
+            "type": "add",
+            "content": "// middleware matcher:",
+            "lineNumber": 19
+          },
+          {
+            "type": "add",
+            "content": "// matcher: [\"/api/internal/:path*\"]",
+            "lineNumber": 20
+          }
+        ]
+      },
+      {
+        "path": "middleware.ts",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "import { NextRequest, NextResponse } from \"next/server\";"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "import { verifySession } from \"@/lib/auth/session\";"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "export async function middleware(req: NextRequest) {"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "  const session = await verifySession(req);"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  if (!session || session.role !== \"ADMIN\") {"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "    return NextResponse.json({ error: \"FORBIDDEN\" }, { status: 403 });"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": "  }"
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "  return NextResponse.next();"
+          },
+          {
+            "lineNumber": 10,
+            "type": "add",
+            "content": "}"
+          },
+          {
+            "lineNumber": 11,
+            "type": "add",
+            "content": ""
+          },
+          {
+            "lineNumber": 12,
+            "type": "add",
+            "content": "export const config = { matcher: [\"/api/internal/:path*\"] };"
+          }
+        ]
+      },
+      {
+        "path": "prisma/schema.prisma",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "model User {"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "  id     String @id"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "  email  String @unique"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "  role   Role   @default(MEMBER)"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "  orgId  String"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  org    Org    @relation(fields: [orgId], references: [id])"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      }
+    ],
     "diffLines": [
       {
         "type": "add",
@@ -4891,8 +7349,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #080: Eval Injection
   {
     "id": "080",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #080",
-    "dateLabel": "2026-11-13",
+    "dateLabel": "2026-11-03",
     "prNumber": "#1600",
     "prTitle": "feat(scoring): add custom score formula preview endpoint",
     "author": "m-ito",
@@ -5063,8 +7522,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #079: SSRF
   {
     "id": "079",
+    "relatedModuleId": "s18",
     "auditNumber": "Daily Audit #079",
-    "dateLabel": "2026-11-12",
+    "dateLabel": "2026-11-02",
     "prNumber": "#1596",
     "prTitle": "feat(webhooks): add webhook test send endpoint with URL validation",
     "author": "m-tanaka",
@@ -5264,8 +7724,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #078: Open Redirect
   {
     "id": "078",
+    "relatedModuleId": "s14",
     "auditNumber": "Daily Audit #078",
-    "dateLabel": "2026-11-11",
+    "dateLabel": "2026-11-01",
     "prNumber": "#1592",
     "prTitle": "feat(auth): add SSO authorize endpoint with configurable redirect_uri",
     "author": "m-tanaka",
@@ -5476,8 +7937,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #077: Origin Validation Error
   {
     "id": "077",
+    "relatedModuleId": "s09",
     "auditNumber": "Daily Audit #077",
-    "dateLabel": "2026-11-10",
+    "dateLabel": "2026-10-31",
     "prNumber": "#1588",
     "prTitle": "feat(lab): add embedded lab bridge for settings, token refresh, and navigation",
     "author": "m-tanaka",
@@ -5665,8 +8127,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #076: CRLF Injection
   {
     "id": "076",
+    "relatedModuleId": "s19",
     "auditNumber": "Daily Audit #076",
-    "dateLabel": "2026-11-09",
+    "dateLabel": "2026-10-30",
     "prNumber": "#1584",
     "prTitle": "feat(reports): add report download route with filename and locale headers",
     "author": "m-ito",
@@ -5847,8 +8310,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #075: CSV Injection
   {
     "id": "075",
+    "relatedModuleId": "s09",
     "auditNumber": "Daily Audit #075",
-    "dateLabel": "2026-11-08",
+    "dateLabel": "2026-10-29",
     "prNumber": "#1580",
     "prTitle": "feat(users): add organization user list CSV export endpoint",
     "author": "m-tanaka",
@@ -6036,8 +8500,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #074: Code Injection
   {
     "id": "074",
+    "relatedModuleId": "s23",
     "auditNumber": "Daily Audit #074",
-    "dateLabel": "2026-11-07",
+    "dateLabel": "2026-10-28",
     "prNumber": "#1576",
     "prTitle": "feat(reports): add natural language report generation endpoint",
     "author": "m-tanaka",
@@ -6233,8 +8698,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #073: Improper Neutralization of Special Elements in Output Used by a Downstream Component ('Injection')
   {
     "id": "073",
+    "relatedModuleId": "s23",
     "auditNumber": "Daily Audit #073",
-    "dateLabel": "2026-11-06",
+    "dateLabel": "2026-10-27",
     "prNumber": "#1572",
     "prTitle": "feat(agent): add support ticket triage agent with email and account tools",
     "author": "m-ito",
@@ -6414,8 +8880,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #072: NoSQL Injection
   {
     "id": "072",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #072",
-    "dateLabel": "2026-11-05",
+    "dateLabel": "2026-10-26",
     "prNumber": "#1568",
     "prTitle": "feat(auth): add admin API key lookup endpoint for support console",
     "author": "m-ito",
@@ -6592,8 +9059,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #071: Server-Side Template Injection
   {
     "id": "071",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #071",
-    "dateLabel": "2026-11-04",
+    "dateLabel": "2026-10-25",
     "prNumber": "#1564",
     "prTitle": "feat(email): add campaign email preview endpoint with custom subject and signature",
     "author": "m-nakamura",
@@ -6752,11 +9220,12 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #070: Weak Password Hash
   {
     "id": "070",
+    "relatedModuleId": "s13",
     "acceptedLines": [
       14
     ],
     "auditNumber": "Daily Audit #070",
-    "dateLabel": "2026-11-03",
+    "dateLabel": "2026-10-24",
     "prNumber": "#1560",
     "prTitle": "feat(auth): add email/password signup endpoint for workspace onboarding",
     "author": "m-ito",
@@ -6956,8 +9425,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #069: Improper Restriction of Excessive Authentication Attempts
   {
     "id": "069",
+    "relatedModuleId": "s20",
     "auditNumber": "Daily Audit #069",
-    "dateLabel": "2026-11-02",
+    "dateLabel": "2026-10-23",
     "prNumber": "#1556",
     "prTitle": "feat(auth): add OTP verification endpoint with per-IP rate limiting",
     "author": "m-tanaka",
@@ -7147,8 +9617,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #068: Cache Exposure
   {
     "id": "068",
+    "relatedModuleId": "s19",
     "auditNumber": "Daily Audit #068",
-    "dateLabel": "2026-11-01",
+    "dateLabel": "2026-10-22",
     "prNumber": "#1552",
     "prTitle": "perf(api): cache account summary response for faster dashboard load",
     "author": "m-ito",
@@ -7333,8 +9804,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #067: Uncontrolled Resource Consumption
   {
     "id": "067",
+    "relatedModuleId": "s20",
     "auditNumber": "Daily Audit #067",
-    "dateLabel": "2026-10-31",
+    "dateLabel": "2026-10-21",
     "prNumber": "#1548",
     "prTitle": "feat(api): add batch entity fetch endpoint for dashboard widgets",
     "author": "m-tanaka",
@@ -7570,8 +10042,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #066: Sensitive Information in Log
   {
     "id": "066",
+    "relatedModuleId": "s28",
     "auditNumber": "Daily Audit #066",
-    "dateLabel": "2026-10-30",
+    "dateLabel": "2026-10-20",
     "prNumber": "#1544",
     "prTitle": "feat(observability): add auth troubleshooting request logger",
     "author": "m-ito",
@@ -7761,8 +10234,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #065: Unrestricted Upload of File with Dangerous Type
   {
     "id": "065",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #065",
-    "dateLabel": "2026-10-29",
+    "dateLabel": "2026-10-19",
     "prNumber": "#1540",
     "prTitle": "feat(users): add avatar image upload endpoint",
     "author": "m-tanaka",
@@ -7994,8 +10468,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #064: Path Traversal
   {
     "id": "064",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #064",
-    "dateLabel": "2026-10-28",
+    "dateLabel": "2026-10-18",
     "prNumber": "#1536",
     "prTitle": "feat(materials): add teaching material bundle ZIP import handler",
     "author": "m-ito",
@@ -8207,8 +10682,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #063: Cross-Site Request Forgery
   {
     "id": "063",
+    "relatedModuleId": "s10",
     "auditNumber": "Daily Audit #063",
-    "dateLabel": "2026-10-27",
+    "dateLabel": "2026-10-17",
     "prNumber": "#1532",
     "prTitle": "feat(auth): add GitHub/Google OAuth callback endpoint",
     "author": "m-tanaka",
@@ -8380,8 +10856,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #062: Insufficient Verification of Data Authenticity
   {
     "id": "062",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #062",
-    "dateLabel": "2026-10-26",
+    "dateLabel": "2026-10-16",
     "prNumber": "#1528",
     "prTitle": "feat(billing): add GitHub billing webhook receiver for plan activation",
     "author": "m-ito",
@@ -8567,8 +11044,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #061: Insecure Cookie Attributes
   {
     "id": "061",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #061",
-    "dateLabel": "2026-10-25",
+    "dateLabel": "2026-10-15",
     "prNumber": "#1524",
     "prTitle": "feat(auth): add email/password login route with session cookie",
     "author": "m-ito",
@@ -8738,8 +11216,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #060: Predictable Random Number Generator
   {
     "id": "060",
+    "relatedModuleId": "s13",
     "auditNumber": "Daily Audit #060",
-    "dateLabel": "2026-10-24",
+    "dateLabel": "2026-10-14",
     "prNumber": "#1520",
     "prTitle": "feat(organization): add member invite link generation endpoint",
     "author": "m-ito",
@@ -8915,8 +11394,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #059: Timing Attack
   {
     "id": "059",
+    "relatedModuleId": "s12",
     "auditNumber": "Daily Audit #059",
-    "dateLabel": "2026-10-23",
+    "dateLabel": "2026-10-13",
     "prNumber": "#1516",
     "prTitle": "feat(webhooks): add partner order sync endpoint with HMAC signature verification",
     "author": "m-tanaka",
@@ -9102,8 +11582,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #058: Improper Authorization
   {
     "id": "058",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #058",
-    "dateLabel": "2026-10-22",
+    "dateLabel": "2026-10-12",
     "prNumber": "#1512",
     "prTitle": "feat(notes): add user note list API with Supabase query",
     "author": "m-yamada",
@@ -9280,8 +11761,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #057: Hardcoded Credentials
   {
     "id": "057",
+    "relatedModuleId": "s22",
     "auditNumber": "Daily Audit #057",
-    "dateLabel": "2026-10-21",
+    "dateLabel": "2026-10-11",
     "prNumber": "#1508",
     "prTitle": "feat(ai): add client-side writing correction panel with OpenAI API",
     "author": "m-ito",
@@ -9464,8 +11946,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #056: Missing Authorization
   {
     "id": "056",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #056",
-    "dateLabel": "2026-10-20",
+    "dateLabel": "2026-10-10",
     "prNumber": "#1504",
     "prTitle": "feat(organization): add server action to delete organization member",
     "author": "m-ito",
@@ -9678,8 +12161,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #055: SQL Injection
   {
     "id": "055",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #055",
-    "dateLabel": "2026-10-19",
+    "dateLabel": "2026-10-09",
     "prNumber": "#1500",
     "prTitle": "feat(audit): add audit log search endpoint with keyword and sort options",
     "author": "m-tanaka",
@@ -9886,8 +12370,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #054: OS Command Injection
   {
     "id": "054",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #054",
-    "dateLabel": "2026-10-18",
+    "dateLabel": "2026-10-08",
     "prNumber": "#1496",
     "prTitle": "feat(diagnostics): add DNS lookup endpoint for workspace domain health check",
     "author": "m-ito",
@@ -10074,8 +12559,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #053: Authorization Bypass Through User-Controlled Key
   {
     "id": "053",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #053",
-    "dateLabel": "2026-10-17",
+    "dateLabel": "2026-10-07",
     "prNumber": "#1492",
     "prTitle": "feat(documents): add contract and certificate metadata retrieval endpoint",
     "author": "m-tanaka",
@@ -10250,8 +12736,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #052: ReDoS
   {
     "id": "052",
+    "relatedModuleId": "s20",
     "auditNumber": "Daily Audit #052",
-    "dateLabel": "2026-10-16",
+    "dateLabel": "2026-10-06",
     "prNumber": "#1488",
     "prTitle": "feat(workspace): add custom domain and email validation endpoint",
     "author": "m-ito",
@@ -10427,8 +12914,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #051: Prototype Pollution
   {
     "id": "051",
+    "relatedModuleId": "s17",
     "auditNumber": "Daily Audit #051",
-    "dateLabel": "2026-10-15",
+    "dateLabel": "2026-10-05",
     "prNumber": "#1484",
     "prTitle": "feat(workspace): add notification settings save endpoint",
     "author": "m-tanaka",
@@ -10609,8 +13097,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #050: Mass Assignment
   {
     "id": "050",
+    "relatedModuleId": "s15",
     "auditNumber": "Daily Audit #050",
-    "dateLabel": "2026-10-14",
+    "dateLabel": "2026-10-04",
     "prNumber": "#1480",
     "prTitle": "feat(users): add self-service profile update endpoint",
     "author": "m-tanaka",
@@ -10629,12 +13118,190 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-915",
     "cweShort": "Mass Assignment",
     "cweTitle": "Improperly Controlled Modification of Dynamically-Determined Object Attributes",
-    "explanation": "10行目で `await req.json()` から取得した `body` をそのまま信頼し、17行目で `data: { ...body }` として `prisma.user.update` に渡しています。これにより、攻撃者は JSON ボディに `role`, `plan`, `isAdmin` を追加するだけで、本来は管理者側でしか変更できない属性を自分自身へ書き換えることができます。17行目が本質的な脆弱行です。",
+    "explanation": "10行目で `await req.json()` から取得した `body` をそのまま信頼し、17行目で `data: { ...body }` として `prisma.user.update` に渡しています。これにより、攻撃者は JSON ボディに `role`, `plan`, `isAdmin` を追加するだけで、本来は管理者側でしか変更できない属性を自分自身へ書き換えることができます。17行目が本質的な脆弱行です。 別ファイルの prisma/schema.prisma には role・isStaff・creditCents があり、リクエストの本文をそのまま更新に渡すと、これらも書き換えられます。",
     "safeReplacementCode": "import { NextRequest, NextResponse } from \"next/server\";\nimport { z } from \"zod\";\nimport { prisma } from \"@/lib/prisma\";\nimport { getSession } from \"@/lib/session\";\n\nconst updateProfileSchema = z\n  .object({\n    name: z.string().trim().min(1).max(100).optional(),\n    bio: z.string().trim().max(500).optional(),\n    avatarUrl: z.string().url().max(2048).optional(),\n  })\n  .strict();\n\nexport async function PATCH(req: NextRequest) {\n  const session = await getSession(req);\n  if (!session?.userId) {\n    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });\n  }\n\n  const body = await req.json();\n  const parsed = updateProfileSchema.safeParse(body);\n  if (!parsed.success) {\n    return NextResponse.json({ error: \"INVALID_INPUT\" }, { status: 400 });\n  }\n\n  if (Object.keys(parsed.data).length === 0) {\n    const current = await prisma.user.findUnique({\n      where: { id: session.userId },\n      select: { id: true, name: true, bio: true, avatarUrl: true },\n    });\n\n    if (!current) {\n      return NextResponse.json({ error: \"NOT_FOUND\" }, { status: 404 });\n    }\n\n    return NextResponse.json(current);\n  }\n\n  const updated = await prisma.user.update({\n    where: { id: session.userId },\n    data: parsed.data,\n    select: { id: true, name: true, bio: true, avatarUrl: true },\n  });\n\n  return NextResponse.json(updated);\n}",
     "cursorRuleTitle": "Allowlist DTOs / Ban req.body Spread into ORM update",
     "cursorRuleStack": "Next.js App Router / Prisma ORM / Zod",
     "cursorRuleMarkdown": "## Security Rule: CWE-915 (Mass Assignment Safe Updates)\n- NEVER pass `await req.json()` directly into Prisma `create` / `update` / `upsert` `data`.\n- NEVER use `{ ...body }` for authorization-sensitive fields such as `role`, `plan`, `isAdmin`, `orgId`, `credits`.\n- ALWAYS validate request bodies with a strict DTO schema and pass only allowlisted fields to the ORM.",
     "shareText": "SecVerify Daily PR Audit #050 (CWE-915: Mass Assignment) を完了。\nPATCH /api/users/me で req.body を Prisma update にそのまま展開し、role / isAdmin を上書きできる問題を見抜き、マージ前に Request Changes しました。あなたは見抜ける？\n#SecVerify #AppSec #CodeReview",
+    "files": [
+      {
+        "path": "src/app/api/users/me/route.ts",
+        "diffLines": [
+          {
+            "type": "add",
+            "content": "import { NextRequest, NextResponse } from \"next/server\";",
+            "lineNumber": 1
+          },
+          {
+            "type": "add",
+            "content": "import { prisma } from \"@/lib/prisma\";",
+            "lineNumber": 2
+          },
+          {
+            "type": "add",
+            "content": "import { getSession } from \"@/lib/session\";",
+            "lineNumber": 3
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 4
+          },
+          {
+            "type": "add",
+            "content": "export async function PATCH(req: NextRequest) {",
+            "lineNumber": 5
+          },
+          {
+            "type": "add",
+            "content": "  const session = await getSession(req);",
+            "lineNumber": 6
+          },
+          {
+            "type": "add",
+            "content": "  if (!session?.userId) {",
+            "lineNumber": 7
+          },
+          {
+            "type": "add",
+            "content": "    return NextResponse.json({ error: \"UNAUTHORIZED\" }, { status: 401 });",
+            "lineNumber": 8
+          },
+          {
+            "type": "add",
+            "content": "  }",
+            "lineNumber": 9
+          },
+          {
+            "type": "add",
+            "content": "  const body = await req.json();",
+            "lineNumber": 10
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 11
+          },
+          {
+            "type": "add",
+            "content": "  if (typeof body !== \"object\" || body === null) {",
+            "lineNumber": 12
+          },
+          {
+            "type": "add",
+            "content": "    return NextResponse.json({ error: \"INVALID_BODY\" }, { status: 400 });",
+            "lineNumber": 13
+          },
+          {
+            "type": "add",
+            "content": "  }",
+            "lineNumber": 14
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 15
+          },
+          {
+            "type": "add",
+            "content": "  const updated = await prisma.user.update({",
+            "lineNumber": 16
+          },
+          {
+            "type": "add",
+            "content": "    data: { ...body },",
+            "lineNumber": 17,
+            "isVulnerable": true
+          },
+          {
+            "type": "add",
+            "content": "    where: { id: session.userId },",
+            "lineNumber": 18
+          },
+          {
+            "type": "add",
+            "content": "  });",
+            "lineNumber": 19
+          },
+          {
+            "type": "add",
+            "content": "",
+            "lineNumber": 20
+          },
+          {
+            "type": "add",
+            "content": "  return NextResponse.json({",
+            "lineNumber": 21
+          },
+          {
+            "type": "add",
+            "content": "    id: updated.id,",
+            "lineNumber": 22
+          },
+          {
+            "type": "add",
+            "content": "    name: updated.name,",
+            "lineNumber": 23
+          },
+          {
+            "type": "add",
+            "content": "  });",
+            "lineNumber": 24
+          }
+        ]
+      },
+      {
+        "path": "prisma/schema.prisma",
+        "diffLines": [
+          {
+            "lineNumber": 1,
+            "type": "add",
+            "content": "model User {"
+          },
+          {
+            "lineNumber": 2,
+            "type": "add",
+            "content": "  id          String  @id"
+          },
+          {
+            "lineNumber": 3,
+            "type": "add",
+            "content": "  email       String  @unique"
+          },
+          {
+            "lineNumber": 4,
+            "type": "add",
+            "content": "  displayName String"
+          },
+          {
+            "lineNumber": 5,
+            "type": "add",
+            "content": "  bio         String?"
+          },
+          {
+            "lineNumber": 6,
+            "type": "add",
+            "content": "  role        Role    @default(MEMBER)  // 権限"
+          },
+          {
+            "lineNumber": 7,
+            "type": "add",
+            "content": "  isStaff     Boolean @default(false)   // 社内スタッフ"
+          },
+          {
+            "lineNumber": 8,
+            "type": "add",
+            "content": "  creditCents Int     @default(0)       // 残高"
+          },
+          {
+            "lineNumber": 9,
+            "type": "add",
+            "content": "}"
+          }
+        ]
+      }
+    ],
     "diffLines": [
       {
         "type": "add",
@@ -10795,8 +13462,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #049: Permissive CORS
   {
     "id": "049",
+    "relatedModuleId": "s19",
     "auditNumber": "Daily Audit #049",
-    "dateLabel": "2026-10-13",
+    "dateLabel": "2026-10-03",
     "prNumber": "#1476",
     "prTitle": "feat(billing): add GraphQL CSV export route for finance dashboard",
     "author": "m-ito",
@@ -11031,8 +13699,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #048: Open Redirect
   {
     "id": "048",
+    "relatedModuleId": "s14",
     "auditNumber": "Daily Audit #048",
-    "dateLabel": "2026-10-12",
+    "dateLabel": "2026-10-02",
     "prNumber": "#1472",
     "prTitle": "feat(auth): add post-login redirect using next query parameter",
     "author": "m-tanaka",
@@ -11242,8 +13911,9 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
   // #047: Race condition / TOCTOU in coupon redemption
   {
     id: "047",
+    relatedModuleId: "s20",
     auditNumber: "Daily Audit #047",
-    dateLabel: "2026-10-11",
+    dateLabel: "2026-10-01",
     prNumber: "#1467",
     prTitle: "feat(checkout): allow one-use launch coupon on course purchase",
     author: "r-hirano",
@@ -11393,8 +14063,9 @@ const order = await db.$transaction(async (tx) => {
   // #046: JWT signature not verified (jwt.decode instead of jwt.verify)
   {
     id: "046",
+    relatedModuleId: "s12",
     auditNumber: "Daily Audit #046",
-    dateLabel: "2026-10-10",
+    dateLabel: "2026-09-30",
     prNumber: "#1458",
     prTitle: "refactor(auth): share bearer token parsing helper across API routes",
     author: "k-yamamura",
@@ -11545,8 +14216,9 @@ export async function requireRole(req: NextRequest, role: "admin" | "editor") {
   // #045: Path traversal via naive "../" stripping filter
   {
     id: "045",
+    relatedModuleId: "s17",
     auditNumber: "Daily Audit #045",
-    dateLabel: "2026-10-09",
+    dateLabel: "2026-09-29",
     prNumber: "#1451",
     prTitle: "fix(uploads): allow nested upload paths and strip parent references",
     author: "s-fujita",
@@ -11678,8 +14350,9 @@ async function resolveInsideUploads(rel: string): Promise<string | null> {
   // #044: SSRF in link-preview proxy reaching cloud metadata
   {
     id: "044",
+    relatedModuleId: "s18",
     auditNumber: "Daily Audit #044",
-    dateLabel: "2026-10-08",
+    dateLabel: "2026-09-28",
     prNumber: "#1443",
     prTitle: "feat(link-preview): fetch og:image for shared lesson URLs",
     author: "t-noguchi",
@@ -11846,8 +14519,9 @@ export async function GET(req: NextRequest) {
   // #043: Stored XSS via dangerouslySetInnerHTML + unsanitized markdown
   {
     id: "043",
+    relatedModuleId: "s09",
     auditNumber: "Daily Audit #043",
-    dateLabel: "2026-10-07",
+    dateLabel: "2026-09-27",
     prNumber: "#1436",
     prTitle: "feat(community): render lesson comments as markdown for better readability",
     author: "a-ishikawa",
@@ -11966,8 +14640,9 @@ export function renderComment(bodyMarkdown: string): string {
   // #042: Prisma $queryRawUnsafe SQL Injection
   {
     id: "042",
+    relatedModuleId: "s17",
     auditNumber: "Daily Audit #042",
-    dateLabel: "2026-10-06",
+    dateLabel: "2026-09-26",
     prNumber: "#1428",
     prTitle: "feat(api): add organization webhook secret export endpoint",
     author: "k-sato",
@@ -12074,8 +14749,9 @@ const rows = await db.$queryRaw<WebhookRow[]>\`
   // #041: CORS wildcard + credentials: true
   {
     id: "041",
+    relatedModuleId: "s19",
     auditNumber: "Daily Audit #041",
-    dateLabel: "2026-10-05",
+    dateLabel: "2026-09-25",
     prNumber: "#1419",
     prTitle: "fix(cors): resolve cross-origin cookie issue for partner portal",
     author: "m-takahashi",
@@ -12179,8 +14855,9 @@ if (origin && ALLOWED_ORIGINS.has(origin)) {
   // #040: NEXT_PUBLIC_STRIPE_SECRET_KEY client leak
   {
     id: "040",
+    relatedModuleId: "s22",
     auditNumber: "Daily Audit #040",
-    dateLabel: "2026-10-04",
+    dateLabel: "2026-09-24",
     prNumber: "#1405",
     prTitle: "feat(billing): initialize Stripe client for instant invoice preview",
     author: "y-suzuki",
@@ -12284,8 +14961,9 @@ const { amountDue } = await res.json();
   // #039: Math.random() for password reset token
   {
     id: "039",
+    relatedModuleId: "s13",
     auditNumber: "Daily Audit #039",
-    dateLabel: "2026-10-03",
+    dateLabel: "2026-09-23",
     prNumber: "#1392",
     prTitle: "feat(auth): generate 16-char password reset token without extra deps",
     author: "r-watanabe",
@@ -12388,8 +15066,9 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
   // #038: Path Traversal in File Download API
   {
     id: "038",
+    relatedModuleId: "s17",
     auditNumber: "Daily Audit #038",
-    dateLabel: "2026-10-02",
+    dateLabel: "2026-09-22",
     prNumber: "#1378",
     prTitle: "feat(reports): add PDF export download route by report filename",
     author: "h-kobayashi",

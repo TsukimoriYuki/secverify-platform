@@ -57,7 +57,7 @@ export function HomeView({ onStartAudit, onOpenMyPage, onOpenMap }: HomeViewProp
     return () => window.clearInterval(timer);
   }, [reduced, templates]);
 
-  const latest = PR_AUDIT_CASES[0];
+  const latest = PR_AUDIT_CASES.find((c) => !c.isSafe) ?? PR_AUDIT_CASES[0];
   const cweCount = new Set(PR_AUDIT_CASES.map((c) => c.cweCode)).size;
   const previewLines = latest.diffLines.slice(0, 12);
 

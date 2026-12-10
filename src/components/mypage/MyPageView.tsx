@@ -11,6 +11,7 @@ import {
 } from "@/lib/activity";
 import type { ActivityEvent, FoundationId, PlayableStageId } from "@/types/platform";
 import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData";
+import { WeakGuardrails } from "@/components/mypage/WeakGuardrails";
 import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
@@ -111,6 +112,11 @@ function Inner({
         </header>
 
         {/* セキュリティレベル */}
+        <section className="space-y-3">
+          <SectionHead title="弱点ガードレール" note="間違えた CWE から、CLAUDE.md / .cursor/rules を自動生成" />
+          <WeakGuardrails events={events} />
+        </section>
+
         <section className="space-y-3">
           <SectionHead title="Security Level" note="学習マップの診断（6 問）から判定" />
           <LevelPanel level={level} onStart={onStartLevelCheck} onOpenModule={onOpenModule} />
