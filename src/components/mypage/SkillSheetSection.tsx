@@ -13,6 +13,7 @@ import { secretBadges, useRecon } from "@/lib/reconProgress";
 import { realLabLines, useRealLab } from "@/lib/realLabProgress";
 import { sqlLabLines, useSqlLab } from "@/lib/sqlLabProgress";
 import { cliLabLines, useCliLab } from "@/lib/cliLabProgress";
+import { pcapLabLines, usePcapLab } from "@/lib/pcapLabProgress";
 import { buildSkillMarkdown, computeSkillSheet, type SkillSheet } from "@/lib/skillMetrics";
 
 interface Props {
@@ -32,7 +33,7 @@ export function SkillSheetSection({ snapshot, studyPassed, streakDays }: Props) 
   const habit = useHabit();
   const labs = useLabProgress();
   const badges = useEventBadges();
-  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab()), ...sqlLabLines(useSqlLab()), ...cliLabLines(useCliLab())];
+  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab()), ...sqlLabLines(useSqlLab()), ...cliLabLines(useCliLab()), ...pcapLabLines(usePcapLab())];
   const sheet = useMemo(() => computeSkillSheet({ snapshot, habit, labs, badges, studyPassed }, Math.max(streakDays, displayStreak(habit))), [snapshot, habit, labs, badges, studyPassed, streakDays]);
   const [copied, setCopied] = useState<"idle" | "ok" | "fail">("idle");
   const [preview, setPreview] = useState(false);

@@ -17,6 +17,7 @@ const ROWS: { key: keyof BackupSummary; label: string; unit: string }[] = [
   { key: "realLab", label: "実機ラボ", unit: "/4" },
   { key: "sqlLab", label: "SQLite ラボ", unit: "/5" },
   { key: "cliLab", label: "CLI 調査ラボ", unit: "/5" },
+  { key: "pcapLab", label: "パケット解析ラボ", unit: "/5" },
   { key: "questSteps", label: "3 分クエスト", unit: "ステップ" },
   { key: "streakDays", label: "連続ストリーク", unit: "日" },
 ];

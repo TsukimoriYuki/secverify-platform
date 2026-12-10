@@ -38,6 +38,7 @@ import { secretBadges, useRecon } from "@/lib/reconProgress";
 import { realLabLines, useRealLab } from "@/lib/realLabProgress";
 import { sqlLabLines, useSqlLab } from "@/lib/sqlLabProgress";
 import { cliLabLines, useCliLab } from "@/lib/cliLabProgress";
+import { pcapLabLines, usePcapLab } from "@/lib/pcapLabProgress";
 import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
@@ -113,7 +114,7 @@ function Inner({
   const [limit, setLimit] = useState(20);
   const level = useLevelResult();
   const eventBadges = useEventBadges();
-  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab()), ...sqlLabLines(useSqlLab()), ...cliLabLines(useCliLab())];
+  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab()), ...sqlLabLines(useSqlLab()), ...cliLabLines(useCliLab()), ...pcapLabLines(usePcapLab())];
   const badgeList = Object.entries(eventBadges).sort((a, b) => b[1].at.localeCompare(a[1].at));
   const events = useMemo(() => collectEvents(snapshot), [snapshot]);
   const streak = useMemo(() => buildStreak(events, new Date()), [events]);
