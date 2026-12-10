@@ -310,6 +310,7 @@ const sample = {
   secverify_incident_progress_v1: { cases: { "case01-ato": { solved: { q3: "c" } } } },
   secverify_recon_v1: { reconMasterUnlocked: true, ctf: { q1: true, q2: false, q3: false } },
   secverify_real_lab_v1: { solved: { m1: true, m2: false, m3: true, m4: false } },
+  secverify_sql_lab_v1: { solved: { m1: true, m2: true, m3: false, m4: false, m5: false } },
 };
 for (const [k, v] of Object.entries(sample)) store.set(k, JSON.stringify(v));
 const exp = PB.buildBackup(new Date(2026, 11, 11));
@@ -340,6 +341,10 @@ const rejects = [
   ["実機ラボ: 未知のミッション", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_real_lab_v1":{"solved":{"m1":true,"m9":true}}}}`],
   ["実機ラボ: 型違反", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_real_lab_v1":{"solved":{"m1":"yes","m2":true,"m3":true,"m4":true}}}}`],
   ["実機ラボ: __proto__ 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_real_lab_v1":{"solved":{"__proto__":{"m1":true},"m1":true,"m2":true,"m3":true,"m4":true}}}}`],
+  ["SQLite ラボ: 未知のミッション", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"m1":true,"m2":true,"m3":true,"m4":true,"m5":true,"m9":true}}}}`],
+  ["SQLite ラボ: 型違反", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"m1":"yes","m2":true,"m3":true,"m4":true,"m5":true}}}}`],
+  ["SQLite ラボ: 項目不足", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"m1":true}}}}`],
+  ["SQLite ラボ: __proto__ 汚染", `{"format":"secverify-backup","version":1,"exportedAt":"2026-12-11T00:00:00.000Z","data":{"secverify_sql_lab_v1":{"solved":{"__proto__":{"m1":true},"m1":true,"m2":true,"m3":true,"m4":true,"m5":true}}}}`],
 ];
 const before = JSON.stringify([...store.entries()]);
 for (const [name, payload] of rejects) {
@@ -403,7 +408,9 @@ console.log("\n実機ラボ（labs/docker-range）:");
     const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
     const leaks = walk(path.join(ROOT, "src")).filter((p) => {
       const t = fs.readFileSync(p, "utf8");
-      return /FLAG\{[A-Za-z0-9_]{6,}\}/.test(t) || Object.values(flags).some((v) => v && t.includes(v));
+      // sqliteLabEngine.ts は、ブラウザ内だけで動く SQLite ラボの種データ（実機ラボの旗ではない）なので、一般パターンの対象外
+      const seedOnly = p.replace(/\\/g, "/").endsWith("src/lib/sqliteLabEngine.ts");
+      return (!seedOnly && /FLAG\{[A-Za-z0-9_]{6,}\}/.test(t)) || Object.values(flags).some((v) => v && t.includes(v));
     });
     if (leaks.length) fail("src/ に生フラグが含まれています: " + leaks.map((p) => path.relative(ROOT, p)).join(", "));
 
@@ -544,6 +551,145 @@ console.log("\n実機ラボ（labs/docker-range）:");
     console.log("  " + pcapNote);
     console.log("  " + liveNote);
   }
+}
+
+
+// ---- SQLite Wasm 実戦ラボ（/sql-lab）: wasm 配置・CSP パス分離・実エンジンでの全ミッション成立・防御の無力化 ----
+console.log("\nSQLite Wasm ラボ（/sql-lab）:");
+{
+  const { createRequire } = await import("node:module");
+  const crypto = await import("node:crypto");
+  const req = createRequire(import.meta.url);
+
+  // 1) wasm のセルフホスト（public/wasm/sql-wasm.wasm が、パッケージの原本と一致）
+  const wasmPub = path.join(ROOT, "public", "wasm", "sql-wasm.wasm");
+  const wasmPkg = path.join(ROOT, "node_modules", "sql.js", "dist", "sql-wasm.wasm");
+  if (!fs.existsSync(wasmPub)) fail("public/wasm/sql-wasm.wasm がありません");
+  else {
+    const buf = fs.readFileSync(wasmPub);
+    if (buf.length < 100_000 || buf.subarray(0, 4).toString("latin1") !== "\0asm") fail("sql-wasm.wasm が WebAssembly バイナリではありません");
+    if (fs.existsSync(wasmPkg) && crypto.createHash("sha256").update(buf).digest("hex") !== crypto.createHash("sha256").update(fs.readFileSync(wasmPkg)).digest("hex")) fail("public/wasm/sql-wasm.wasm が node_modules の sql.js と一致しません（バージョン更新後に再コピーしてください）");
+  }
+
+  // 2) CSP のパス分離（public/_headers）
+  const hdr = fs.readFileSync(path.join(ROOT, "public", "_headers"), "utf8").replace(/\r/g, "");
+  const blocks = [];
+  let cur = null;
+  for (const line of hdr.split("\n")) {
+    if (!line.trim() || line.trim().startsWith("#")) continue;
+    if (/^\S/.test(line)) {
+      cur = { path: line.trim(), detach: [], csp: [] };
+      blocks.push(cur);
+    } else if (cur) {
+      const t = line.trim();
+      if (t.startsWith("! ")) cur.detach.push(t.slice(2).trim().toLowerCase());
+      else if (/^content-security-policy\s*:/i.test(t)) cur.csp.push(t.replace(/^content-security-policy\s*:\s*/i, ""));
+    }
+  }
+  const root = blocks.find((b) => b.path === "/*");
+  const noUnsafeEval = (s) => !s.includes("'unsafe-eval'");
+  if (!root || root.csp.length !== 1) fail("/* に Content-Security-Policy が 1 本ではありません");
+  else {
+    if (!noUnsafeEval(root.csp[0]) || /wasm-unsafe-eval/.test(root.csp[0])) fail("/* の CSP に 'unsafe-eval' または 'wasm-unsafe-eval' が含まれています");
+    if (!root.csp[0].includes("worker-src 'self' blob:")) fail("/* の CSP から worker-src 'self' blob: が失われています");
+    for (const p of ["/sql-lab", "/sql-lab/*", "/sql-lab.html"]) {
+      const b = blocks.find((x) => x.path === p);
+      if (!b) fail(`_headers に ${p} のブロックがありません`);
+      else {
+        if (!b.detach.includes("content-security-policy")) fail(`${p}: ! Content-Security-Policy（継承の解除）がありません`);
+        if (b.csp.length !== 1) fail(`${p}: CSP が 1 本ではありません`);
+        else {
+          if (!b.csp[0].includes("'wasm-unsafe-eval'") || !noUnsafeEval(b.csp[0])) fail(`${p}: 'wasm-unsafe-eval' あり・'unsafe-eval' なし、になっていません`);
+          if (b.csp[0].replace(" 'wasm-unsafe-eval'", "") !== root.csp[0]) fail(`${p}: script-src の 'wasm-unsafe-eval' 以外が /* の CSP と違います`);
+        }
+      }
+    }
+    for (const b of blocks) if (!b.path.startsWith("/sql-lab") && b.path !== "/*") fail("想定外のパスに CSP 上書きがあります: " + b.path);
+  }
+  const nextCfg = fs.readFileSync(path.join(ROOT, "next.config.ts"), "utf8");
+  if (!/output:\s*"export"/.test(nextCfg)) fail('next.config.ts の output: "export" が失われています');
+  if (/wasm-unsafe-eval/.test(nextCfg)) fail("next.config.ts の（全ページ共通の）CSP に wasm-unsafe-eval が入っています");
+
+  // 3) sql.js が /sql-lab 以外から読まれていない（/ の初期ロードに混入しない）
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const f of walk(path.join(ROOT, "src")).filter((f) => /\.(ts|tsx)$/.test(f))) {
+    const rel = path.relative(ROOT, f).replace(/\\/g, "/");
+    const s = fs.readFileSync(f, "utf8");
+    const heavy = /from\s+["']sql\.js["']|import\(["']sql\.js["']\)|sqliteLabEngine|data\/sqlLabData/.test(s);
+    const allowed = rel.startsWith("src/components/sqllab/") || rel === "src/lib/sqliteLabEngine.ts" || rel === "src/data/sqlLabData.ts" || rel.startsWith("src/app/sql-lab/");
+    if (heavy && !allowed && !/import type/.test(s.split("\n").find((l) => /sql\.js|sqliteLabEngine|sqlLabData/.test(l)) ?? "")) fail("sql.js / ラボエンジンが、/sql-lab 以外から読み込まれています: " + rel);
+  }
+  for (const f of walk(path.join(ROOT, "src")).filter((f) => /\.(ts|tsx)$/.test(f) && !/sqllab|sqliteLabEngine|sqlLabData|sql-lab/.test(f))) {
+    for (const m of fs.readFileSync(f, "utf8").matchAll(/href=["']\/sql-lab["']|href:\s*["']\/sql-lab["']/g)) {
+      void m;
+      if (/<Link[^>]*href=["']\/sql-lab/.test(fs.readFileSync(f, "utf8")) && !/prefetch=\{false\}/.test(fs.readFileSync(f, "utf8"))) fail("/sql-lab への Link に prefetch={false} がありません: " + f);
+    }
+  }
+
+  // 4) 本物の sql.js（node 版）に、実際のエンジンをつないで、全ミッションを成立させる
+  const initSqlJs = req("sql.js");
+  const SQL = await initSqlJs({ locateFile: () => wasmPub });
+  const E = await import(SRC + "lib/sqliteLabEngine.ts");
+  const lab = E.createLab(SQL);
+  const T = () => lab.truth();
+  const J = (id, ep, mode, inp) => {
+    const o = lab.run(ep, mode, inp);
+    return { o, ok: E.judge(id, o, inp, T()) };
+  };
+  if (!/^\d+\.\d+/.test(lab.version())) fail("SQLite のバージョンが取得できません");
+  const master = lab.run("search", "vulnerable", ["' UNION SELECT 1, name, sql, 0 FROM sqlite_master --"]);
+  for (const tname of ["users", "products", "orders", "internal_audit_secrets"]) if (!master.rows.some((r) => r[1] === tname)) fail("テーブルがありません: " + tname);
+  // 通常検索は公開商品だけ
+  const normal = lab.run("search", "vulnerable", ["マウス"]);
+  if (normal.error || normal.rows.length !== 1) fail("通常の商品検索の結果が想定外: " + JSON.stringify(normal.rows));
+  if (lab.run("search", "vulnerable", [""]).rows.some((r) => String(r[1]).includes("社外秘"))) fail("非公開商品が、通常の検索に出ています");
+  // M1
+  if (!J("m1", "login", "vulnerable", ["admin' --", "x"]).ok) fail("M1: admin' -- で認証バイパスが成立しません");
+  if (!J("m1", "login", "vulnerable", ["' OR '1'='1' --", "x"]).ok) fail("M1: OR 1=1 でも admin 行が返るはずです");
+  if (J("m1", "login", "vulnerable", ["admin", "wrong"]).ok) fail("M1: 通常の誤ログインがクリア判定になっています");
+  if (J("m1", "login", "vulnerable", ["admin", T().adminPassword]).ok) fail("M1: 正規ログイン（本物のパスワード）がクリア判定になっています");
+  if (J("m1", "login", "safe", ["admin' --", "x"]).ok) fail("M1: 防御モードで攻撃が成立しています");
+  // M2 / M3
+  if (!J("m2", "search", "vulnerable", ["' UNION SELECT 1, name, sql, 0 FROM sqlite_master --"]).ok) fail("M2: sqlite_master の偵察が成立しません");
+  if (J("m2", "search", "vulnerable", ["マウス"]).ok) fail("M2: 通常検索がクリア判定になっています");
+  if (J("m2", "search", "safe", ["' UNION SELECT 1, name, sql, 0 FROM sqlite_master --"]).ok) fail("M2: 防御モードで成立しています");
+  if (!J("m3", "search", "vulnerable", ["' UNION SELECT id, kind, value, 0 FROM internal_audit_secrets --"]).ok) fail("M3: 隠しテーブルの奪取が成立しません");
+  if (J("m3", "search", "vulnerable", ["' UNION SELECT 1, name, sql, 0 FROM sqlite_master --"]).ok) fail("M3: スキーマ偵察だけで M3 がクリア判定になっています");
+  if (J("m3", "search", "safe", ["' UNION SELECT id, kind, value, 0 FROM internal_audit_secrets --"]).ok) fail("M3: 防御モードで成立しています");
+  const colErr = lab.run("search", "vulnerable", ["' UNION SELECT 1, 2 --"]);
+  if (!colErr.error || !/same number of result columns/i.test(colErr.error)) fail("UNION の列数不一致が、SQLite の実エラーとして返りません: " + colErr.error);
+  if (!lab.run("login", "vulnerable", ["admin'", ""]).error) fail("構文エラーが、SQLite の実エラーとして返りません");
+  // M4: 真偽の差だけで PIN を復元（二分探索ではなく総当たりで十分）
+  let pin = "";
+  for (let pos = 1; pos <= 6; pos++) {
+    for (let d = 0; d <= 9; d++) {
+      const r = lab.run("exists", "vulnerable", [`admin' AND SUBSTR(recovery_pin,${pos},1)='${d}' --`]);
+      if (r.rows.length === 1) {
+        pin += d;
+        break;
+      }
+    }
+  }
+  if (!E.checkPin(pin, T())) fail("M4: ブラインド SQLi で PIN を復元できません");
+  if (E.checkPin("000000", { ...T(), adminPin: "123456" })) fail("M4: 誤った PIN が通ります");
+  if (lab.run("exists", "vulnerable", ["admin' AND 1=2 --"]).rows.length !== 0 || lab.run("exists", "vulnerable", ["admin' AND 1=1 --"]).rows.length !== 1) fail("M4: 真偽の応答差が出ません");
+  // M5: 防御モードの無力化（実エンジン）
+  const dl = lab.run("login", "safe", ["admin' --", "x"]);
+  const ds = lab.run("search", "safe", ["' UNION SELECT id, kind, value, 0 FROM internal_audit_secrets --"]);
+  if (dl.rows.length !== 0 || dl.error || E.judgeDefense(dl, ["admin' --", "x"]) !== "login") fail("M5: 防御モードのログインで攻撃が無力化されていません");
+  if (ds.rows.length !== 0 || ds.error || E.judgeDefense(ds, ["' UNION SELECT id, kind, value, 0 FROM internal_audit_secrets --"]) !== "search") fail("M5: 防御モードの検索で攻撃が無力化されていません");
+  if (!ds.sql.includes("?") || ds.sql.includes("UNION") || ds.binds.length !== 1) fail("M5: 防御モードの SQL が ? プレースホルダー + バインド値になっていません");
+  if (E.judgeDefense(lab.run("login", "safe", ["alice", "x"]), ["alice", "x"]) !== null) fail("M5: 攻撃でない入力が、無力化の成功と判定されています");
+  if (E.judgeDefense(lab.run("login", "vulnerable", ["admin' --", "x"]), ["admin' --", "x"]) !== null) fail("M5: 脆弱モードが、無力化の成功と判定されています");
+  if ((lab.dryVulnerableCount("search", ["' UNION SELECT id, kind, value, 0 FROM internal_audit_secrets --"]) ?? 0) < 3) fail("M5: 対照実験（脆弱モードの件数）が取得できません");
+  // 保護とリセット
+  if (!/ラボの保護/.test(lab.run("search", "vulnerable", ["' UNION WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM c) SELECT x,x,x,x FROM c --"]).error ?? "")) fail("再帰 CTE のラボ保護が働いていません");
+  lab.run("search", "vulnerable", ["x'; DROP TABLE users; --"]);
+  lab.resetDb();
+  if (lab.run("login", "vulnerable", ["admin", T().adminPassword]).rows.length !== 1) fail("DB 初期化後に、admin が存在しません");
+  lab.close();
+  console.log("  wasm セルフホスト一致・CSP は /* に wasm-unsafe-eval / unsafe-eval なし、/sql-lab 系 3 パスのみ ! 解除→ 1 本・wasm-unsafe-eval あり・unsafe-eval なし");
+  console.log("  実 SQLite で M1〜M5 が成立（M4 は PIN を 1 桁ずつ復元）・防御モードは 0 件に無力化・誤クリア判定なし・実エラー返却・DB 初期化 OK");
 }
 
 console.log(failures ? `\nFAILED (${failures})` : "\nALL OK");

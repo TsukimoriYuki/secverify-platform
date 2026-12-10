@@ -5,6 +5,7 @@ import { CheckCircle2, Copy, ExternalLink, ShieldAlert, Terminal, XCircle } from
 import { ProgressiveHint } from "@/components/common/ProgressiveHint";
 import { CODESPACES_URL, DOCKER_CLEANUP, DOCKER_COMMANDS, REAL_MISSIONS, checkRealFlag, type RealMission } from "@/data/realLabData";
 import { REAL_LAB_BADGE, REAL_LAB_TOTAL, markRealLabSolved, realLabCount, useRealLab } from "@/lib/realLabProgress";
+import { SqlLabCard } from "@/components/sandbox/SqlLabCard";
 import { copyText } from "@/lib/clipboard";
 
 const LEVEL_TONE: Record<RealMission["level"], string> = {
@@ -25,6 +26,7 @@ export function RealLabView() {
 
   return (
     <div className="space-y-5" data-testid="real-lab">
+      <SqlLabCard />
       <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-4" data-real-lab-launcher>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-[#0F172A]">🐳 実機ラボ（PC / Docker）</h2>

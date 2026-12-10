@@ -36,6 +36,7 @@ import { WeakGuardrails } from "@/components/mypage/WeakGuardrails";
 import { useEventBadges } from "@/lib/eventProgress";
 import { secretBadges, useRecon } from "@/lib/reconProgress";
 import { realLabLines, useRealLab } from "@/lib/realLabProgress";
+import { sqlLabLines, useSqlLab } from "@/lib/sqlLabProgress";
 import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
@@ -111,7 +112,7 @@ function Inner({
   const [limit, setLimit] = useState(20);
   const level = useLevelResult();
   const eventBadges = useEventBadges();
-  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab())];
+  const secret = [...secretBadges(useRecon()), ...realLabLines(useRealLab()), ...sqlLabLines(useSqlLab())];
   const badgeList = Object.entries(eventBadges).sort((a, b) => b[1].at.localeCompare(a[1].at));
   const events = useMemo(() => collectEvents(snapshot), [snapshot]);
   const streak = useMemo(() => buildStreak(events, new Date()), [events]);
