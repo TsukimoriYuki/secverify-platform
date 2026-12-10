@@ -1,4 +1,5 @@
 import type { NavAction } from "@/lib/appNav";
+import { GLOSSARY_EXT } from "@/data/glossaryData2";
 
 /**
  * インライン用語辞書。講座の本文から自動で下点線リンクになり、クリックで 3 段階の説明を出す。
@@ -20,7 +21,7 @@ const burp = (label: string, index: number) => ({ label, action: { kind: "lab", 
 const patch = (label: string, index: number) => ({ label, action: { kind: "lab", tab: "patch", index } as NavAction });
 const stage = (label: string, id: "0-1" | "1-2" | "2-1" | "3-1") => ({ label, action: { kind: "stage", id } as NavAction });
 
-export const GLOSSARY: GlossaryEntry[] = [
+const GLOSSARY_BASE: GlossaryEntry[] = [
   {
     term: "JWT",
     aliases: ["JSON Web Token"],
@@ -365,5 +366,7 @@ export const GLOSSARY: GlossaryEntry[] = [
     whyItMatters: "ブロックリスト（禁止リスト）は回避されやすく、許可リストのほうが堅牢です（URL 検証・CORS・ツール実行など）。",
   },
 ];
+
+export const GLOSSARY: GlossaryEntry[] = [...GLOSSARY_BASE, ...GLOSSARY_EXT];
 
 export const GLOSSARY_COUNT = GLOSSARY.length;

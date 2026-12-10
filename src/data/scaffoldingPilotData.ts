@@ -1,4 +1,6 @@
 import { EXT_PILOTS } from "@/data/scaffoldingPilotData2";
+import { EXT_PILOTS_3 } from "@/data/scaffoldingPilotData3";
+import { EXT_PILOTS_4 } from "@/data/scaffoldingPilotData4";
 import type { NavAction } from "@/lib/appNav";
 import type { ReverseHookSpec } from "@/components/scaffolding/ReverseHookCard";
 import type { DepthLensProps } from "@/components/scaffolding/DepthLens";
@@ -264,4 +266,6 @@ export const PILOTS: Record<string, ScaffoldingPilot> = {
   s12: JWT_PILOT,
   "stage-3-1": SQLI_PILOT,
   ...EXT_PILOTS,
+  ...EXT_PILOTS_3,
+  ...EXT_PILOTS_4,
 };

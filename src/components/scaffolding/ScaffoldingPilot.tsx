@@ -6,7 +6,24 @@ import type { ScaffoldingPilot as PilotData } from "@/data/scaffoldingPilotData"
 import { ReverseHookCard } from "@/components/scaffolding/ReverseHookCard";
 import { DepthLens } from "@/components/scaffolding/DepthLens";
 import { CodeStickies } from "@/components/scaffolding/CodeStickies";
+import { AttackFlowDiagram } from "@/components/scaffolding/AttackFlowDiagram";
+import type { AttackFlow } from "@/data/attackFlowTypes";
 import { requestNavigate } from "@/lib/appNav";
+
+/** 動く攻撃フロー図解のデータ（別チャンク）を、該当テーマのときだけ読み込む */
+function FlowLoader({ id }: { id: string }) {
+  const [flow, setFlow] = useState<AttackFlow | null>(null);
+  useEffect(() => {
+    let alive = true;
+    import("@/data/attackFlowData").then((m) => {
+      if (alive) setFlow(m.FLOWS[id] ?? null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return flow ? <AttackFlowDiagram key={flow.id} flow={flow} /> : null;
+}
 
 export type PilotPart = "hook" | "middle" | "bridge";
 
@@ -29,6 +46,7 @@ export function ScaffoldingPilot({ id, part }: { id: string; part: PilotPart }) 
   if (part === "middle") {
     return (
       <div className="space-y-4" data-testid="pilot-middle">
+        <FlowLoader id={id} />
         <DepthLens {...pilot.lens} />
         <section className="space-y-2">
           <h3 className="text-sm font-semibold text-[#0F172A]">実務のコードで確かめる（付箋つき）</h3>
