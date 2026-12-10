@@ -22,6 +22,11 @@ const SandboxHub = dynamic(() => import("@/components/sandbox/SandboxHub").then(
   ssr: false,
   loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">実戦ラボを読み込み中…</p>,
 });
+// 一本道クエストパス（入門レッスン本体を含む）は、タブを開いたときに読み込む
+const QuestPathView = dynamic(() => import("@/components/path/QuestPathView").then((m) => m.QuestPathView), {
+  ssr: false,
+  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">クエストパスを読み込み中…</p>,
+});
 import { STUDY_INDEX } from "@/data/studyIndex";
 import {
   ActivityEvent,
@@ -939,6 +944,21 @@ export function PlatformShell() {
               onCompletePrAudit={handleCompletePrAudit}
             />
           </div>
+        )}
+
+        {activeTab === "path" && (
+          <QuestPathView
+            onOpenTab={(tab) => {
+              handleSelectTab(tab);
+              goTop();
+            }}
+            onOpenAudit={(id) => {
+              setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+              setActiveTab("pr-audit");
+              goTop();
+            }}
+            onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
+          />
         )}
 
         {activeTab === "sandbox" && (

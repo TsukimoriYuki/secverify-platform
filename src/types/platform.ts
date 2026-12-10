@@ -1,4 +1,4 @@
-export type ViewTab = "home" | "mypage" | "map" | "learn" | "pr-audit" | "portfolio" | "sandbox";
+export type ViewTab = "home" | "mypage" | "map" | "learn" | "pr-audit" | "portfolio" | "sandbox" | "path";
 
 /** Phase 0（基礎知識）のモジュールID */
 export type FoundationId = "f01" | "f02" | "f03" | "f04" | "f05";

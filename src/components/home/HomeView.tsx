@@ -82,7 +82,7 @@ export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
-                onClick={() => onOpenTab("map")}
+                onClick={() => onOpenTab("path")}
                 className="h-11 px-5 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-sm font-semibold inline-flex items-center gap-2 shadow-[0_0_24px_rgba(34,211,238,0.35)] transition-colors duration-100 cursor-pointer"
               >
                 クエストパスを始める（無料）

@@ -10,6 +10,7 @@ import {
   Home,
   Activity,
   Swords,
+  Flag,
 } from "lucide-react";
 import { ViewTab } from "@/types/platform";
 import { scrollToId } from "@/components/lp/scroll";
@@ -53,6 +54,7 @@ export function TopNav({
   }[] = [
     { id: "home", label: "ホーム", shortLabel: "ホーム", icon: <Home className="w-3.5 h-3.5" strokeWidth={1.75} /> },
     { id: "mypage", label: "マイページ", shortLabel: "マイ", icon: <Activity className="w-3.5 h-3.5" strokeWidth={1.75} /> },
+    { id: "path", label: "クエストパス", shortLabel: "パス", icon: <Flag className="w-3.5 h-3.5" strokeWidth={1.75} /> },
     {
       id: "map",
       label: "学習マップ",
@@ -98,7 +100,7 @@ export function TopNav({
   // ホーム（LP）では、導線を絞ったランディング用ヘッダーを出す。他のタブでは従来の全タブナビ
   if (activeTab === "home") {
     const links: { label: string; run: () => void }[] = [
-      { label: "クエストパス", run: () => scrollToId("quest-path") },
+      { label: "クエストパス", run: () => onSelectTab("path") },
       { label: "需要・到達レベル", run: () => scrollToId("market-demand") },
       { label: "実戦ラボ", run: () => onSelectTab("sandbox") },
       { label: "教材ライブラリ", run: () => onSelectTab("map") },
@@ -132,7 +134,7 @@ export function TopNav({
         </div>
         <button
           type="button"
-          onClick={() => scrollToId("quick-lab")}
+          onClick={() => onSelectTab("path")}
           className="shrink-0 h-8 px-3 sm:px-4 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors duration-100"
         >
           <span className="hidden sm:inline">今すぐ始める（無料）</span>
