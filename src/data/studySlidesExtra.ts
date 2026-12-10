@@ -234,6 +234,7 @@ const EXTRA: Record<string, Edit> = {
               "テンプレート：利用者の文字列を、テンプレートとして実行しない",
               "NoSQL：{ $ne: null } のような「演算子」を、値として受け取らない",
               "XML：外部実体（<!ENTITY>）の展開を無効にする",
+              "オブジェクト：__proto__ / constructor キーを、そのままマージしない（プロトタイプ汚染）",
             ],
             [
               P("SSTI", "ejs.render(userTemplate)", "テンプレートの式が、サーバー上で動く", "danger"),
@@ -241,7 +242,7 @@ const EXTRA: Record<string, Edit> = {
               P("XXE", "parseXml(xml, { noent: true })", "外部実体で、サーバー上のファイルや内部 URL を読まれる", "danger"),
               P("対策", "固定テンプレート + 値の埋め込み / typeof === \"string\" / noent: false, nonet: true", "入力は「値」にだけ使う", "safe"),
             ],
-            "共通点は「入力が、データではなく命令として解釈される」こと。SSTI は固定のテンプレートへ値だけを渡し（CWE-1336）、NoSQL は Zod 等で文字列型に固定し（CWE-943）、XML は DTD・外部実体を無効にします（CWE-611）。",
+            "共通点は「入力が、データではなく命令として解釈される」こと。SSTI は固定のテンプレートへ値だけを渡し（CWE-1336）、NoSQL は Zod 等で文字列型に固定し（CWE-943）、XML は DTD・外部実体を無効にします（CWE-611）。JSON のマージで __proto__ を受け入れると、全オブジェクトの既定値が書き換わる（CWE-1321）ため、キーの許可リストか Object.create(null) を使います。",
           ),
           cmp(
             "コード比較：Zip Slip（展開先のすり抜け）",
