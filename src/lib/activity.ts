@@ -65,7 +65,7 @@ export function isValidDateString(v: unknown): v is string {
   return typeof v === "string" && v.length > 0 && !Number.isNaN(new Date(v).getTime());
 }
 
-const ACTIVITY_KINDS = new Set(["pr-audit", "stage", "foundation", "incident", "study"]);
+const ACTIVITY_KINDS = new Set(["pr-audit", "stage", "foundation", "incident", "study", "lab"]);
 
 /** localStorage 由来の activityLog を検証し、壊れた要素・不正な日付を取り除く */
 export function sanitizeActivityLog(raw: unknown): ActivityEvent[] {

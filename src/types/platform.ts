@@ -1,4 +1,4 @@
-export type ViewTab = "home" | "mypage" | "map" | "learn" | "pr-audit" | "portfolio";
+export type ViewTab = "home" | "mypage" | "map" | "learn" | "pr-audit" | "portfolio" | "sandbox";
 
 /** Phase 0（基礎知識）のモジュールID */
 export type FoundationId = "f01" | "f02" | "f03" | "f04" | "f05";
@@ -199,14 +199,14 @@ export interface PrAuditCase {
 }
 
 /** マイページの Audit Log / Streak / 正答率の元になる、実際に行った操作の記録 */
-export type ActivityKind = "pr-audit" | "stage" | "foundation" | "incident" | "study";
+export type ActivityKind = "pr-audit" | "stage" | "foundation" | "incident" | "study" | "lab";
 
 export interface ActivityEvent {
   id: string;
   /** ISO 8601 */
   at: string;
   kind: ActivityKind;
-  /** pr-audit: 監査ID / stage: ステージID / foundation: f01〜 / incident: q1〜q3 / study: s00・s08〜 */
+  /** pr-audit: 監査ID / stage: ステージID / foundation: f01〜 / incident: q1〜q3 / study: s00・s08〜 / lab: patch-… / burp-… */
   refId: string;
   /** 表示用（CWE-xxx、基礎は "Phase 0"） */
   cweCode: string;

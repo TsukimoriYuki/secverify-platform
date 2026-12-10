@@ -26,6 +26,8 @@ interface MyPageViewProps {
   studyTotal: number;
   /** レベル診断（学習マップ上のモーダル）を開く */
   onStartLevelCheck: () => void;
+  /** 実戦ラボ（Patch Sandbox / Mini Burp）を開く */
+  onOpenLab: () => void;
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -43,13 +45,14 @@ const KIND_LABEL: Record<ActivityEvent["kind"], string> = {
   foundation: "P0-",
   incident: "INC-",
   study: "ST-",
+  lab: "LAB2-",
 };
 
 function problemId(e: ActivityEvent): string {
   return `${KIND_LABEL[e.kind]}${e.refId.toUpperCase()}`;
 }
 
-export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule, studyDone, studyTotal, onStartLevelCheck }: MyPageViewProps) {
+export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule, studyDone, studyTotal, onStartLevelCheck, onOpenLab }: MyPageViewProps) {
   if (!active) return null;
   return (
     <Inner
@@ -61,6 +64,7 @@ export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit
       studyDone={studyDone}
       studyTotal={studyTotal}
       onStartLevelCheck={onStartLevelCheck}
+      onOpenLab={onOpenLab}
     />
   );
 }
@@ -74,6 +78,7 @@ function Inner({
   studyDone,
   studyTotal,
   onStartLevelCheck,
+  onOpenLab,
 }: Omit<MyPageViewProps, "active">) {
   const [limit, setLimit] = useState(20);
   const level = useLevelResult();
@@ -91,6 +96,7 @@ function Inner({
     else if (e.kind === "stage") onOpenModule({ kind: "stage", id: e.refId as PlayableStageId });
     else if (e.kind === "foundation") onOpenModule({ kind: "foundation", id: e.refId as FoundationId });
     else if (e.kind === "study") onOpenModule({ kind: "study", id: e.refId });
+    else if (e.kind === "lab") onOpenLab();
     else onOpenModule({ kind: "incident" });
   };
 

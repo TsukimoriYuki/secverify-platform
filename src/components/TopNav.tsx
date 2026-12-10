@@ -9,6 +9,7 @@ import {
   Compass,
   Home,
   Activity,
+  Swords,
 } from "lucide-react";
 import { ViewTab } from "@/types/platform";
 
@@ -23,6 +24,8 @@ interface TopNavProps {
   prAuditCompletedCount: number;
   prAuditTotal: number;
   challengeSolvedCount: number;
+  labDoneCount: number;
+  labTotal: number;
 }
 
 export function TopNav({
@@ -36,6 +39,8 @@ export function TopNav({
   prAuditCompletedCount,
   prAuditTotal,
   challengeSolvedCount,
+  labDoneCount,
+  labTotal,
 }: TopNavProps) {
   const navItems: {
     id: ViewTab;
@@ -78,6 +83,14 @@ export function TopNav({
       counter: `${challengeSolvedCount}/3`,
       icon: <FolderCheck className="w-3.5 h-3.5" strokeWidth={1.75} />,
       allDone: challengeSolvedCount === 3,
+    },
+    {
+      id: "sandbox",
+      label: "実戦ラボ",
+      shortLabel: "実戦",
+      counter: `${labDoneCount}/${labTotal}`,
+      icon: <Swords className="w-3.5 h-3.5" strokeWidth={1.75} />,
+      allDone: labDoneCount === labTotal,
     },
   ];
 

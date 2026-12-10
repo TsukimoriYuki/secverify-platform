@@ -17,6 +17,11 @@ const DailyPrAuditView = dynamic(() => import("@/components/DailyPrAuditView").t
   ssr: false,
   loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">PR 監査の問題を読み込み中…</p>,
 });
+// 実戦ラボ（Patch Sandbox / Mini Burp）は初期バンドルに含めず、タブを開いたときに読み込む
+const SandboxHub = dynamic(() => import("@/components/sandbox/SandboxHub").then((m) => m.SandboxHub), {
+  ssr: false,
+  loading: () => <p className="px-6 py-16 text-center text-sm text-zinc-400">実戦ラボを読み込み中…</p>,
+});
 import { STUDY_INDEX } from "@/data/studyIndex";
 import {
   ActivityEvent,
@@ -40,6 +45,8 @@ import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from 
 import { ArrowLeft } from "lucide-react";
 import { parseDeepLink } from "@/lib/share";
 import { sanitizeActivityLog } from "@/lib/activity";
+import { BURP_TOTAL, PATCH_TOTAL, useLabProgress } from "@/lib/labProgress";
+import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 const STORAGE_KEY = "secverify_platform_state_v3";
 const PLAYABLE_STAGE_IDS: PlayableStageId[] = ["0-1", "1-2", "2-1", "3-1"];
@@ -264,6 +271,10 @@ export function PlatformShell() {
   const prAuditCompletedCount = PR_AUDIT_INDEX.filter(
     (c) => prAudits[c.id]?.passed
   ).length;
+
+  const lab = useLabProgress();
+  const labDoneCount =
+    Object.values(lab.patch).filter((e) => e.passed).length + Object.values(lab.burp).filter((e) => e.passed).length;
 
   const challengeSolvedCount =
     Number(challengeAnswers.q1Solved) +
@@ -510,6 +521,20 @@ export function PlatformShell() {
   };
 
   const goTop = () => window.scrollTo({ top: 0 });
+
+  /** 実戦ラボの初回合格を、マイページの活動記録（SOC ヒートマップ・Streak）に残す */
+  const handleLabPass = (info: LabPassInfo) => {
+    updatePersistedState((prev) => ({
+      ...prev,
+      activityLog: withEvent(prev, {
+        kind: "lab",
+        refId: info.id,
+        cweCode: info.cwe,
+        title: info.title,
+        result: "PASS",
+      }),
+    }));
+  };
 
   /** 卒業演習ハンズオン合格を、マイページの学習履歴に残す（結果そのものは capstoneResult に保存） */
   const handleCapstonePass = (score: number, max: number) => {
@@ -807,6 +832,8 @@ export function PlatformShell() {
         prAuditCompletedCount={prAuditCompletedCount}
         challengeSolvedCount={challengeSolvedCount}
         prAuditTotal={PR_AUDIT_INDEX.length}
+        labDoneCount={Math.min(labDoneCount, PATCH_TOTAL + BURP_TOTAL)}
+        labTotal={PATCH_TOTAL + BURP_TOTAL}
       />
 
       <main className="pt-12">
@@ -836,6 +863,10 @@ export function PlatformShell() {
             studyDone={STUDY_INDEX.filter((m) => studyProgress[m.id]?.passed).length}
             studyTotal={STUDY_INDEX.length}
             onStartLevelCheck={handleStartLevelCheck}
+            onOpenLab={() => {
+              setActiveTab("sandbox");
+              goTop();
+            }}
           />
         </div>
 
@@ -901,6 +932,10 @@ export function PlatformShell() {
             onCompletePrAudit={handleCompletePrAudit}
           />
         </div>
+
+        {activeTab === "sandbox" && (
+          <SandboxHub onPass={handleLabPass} onOpenStudy={(id) => handleOpenModule({ kind: "study", id })} />
+        )}
 
         <div className={activeTab === "portfolio" ? "block" : "hidden"}>
           <BackToMap onClick={handleBackToMap} />
