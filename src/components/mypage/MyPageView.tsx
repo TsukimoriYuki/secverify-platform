@@ -11,6 +11,7 @@ import {
 } from "@/lib/activity";
 import type { ActivityEvent, FoundationId, PlayableStageId } from "@/types/platform";
 import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData";
+import { SkillSheetSection } from "@/components/mypage/SkillSheetSection";
 import { WeakGuardrails } from "@/components/mypage/WeakGuardrails";
 import { useEventBadges } from "@/lib/eventProgress";
 import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
@@ -29,6 +30,8 @@ interface MyPageViewProps {
   onStartLevelCheck: () => void;
   /** 実戦ラボ（Patch Sandbox / Mini Burp）を開く */
   onOpenLab: () => void;
+  /** 理解度チェックに合格した講座 id（スキルシートの算出に使う） */
+  studyPassed: string[];
 }
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
@@ -53,7 +56,7 @@ function problemId(e: ActivityEvent): string {
   return `${KIND_LABEL[e.kind]}${e.refId.toUpperCase()}`;
 }
 
-export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule, studyDone, studyTotal, onStartLevelCheck, onOpenLab }: MyPageViewProps) {
+export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit, onOpenModule, studyDone, studyTotal, onStartLevelCheck, onOpenLab, studyPassed }: MyPageViewProps) {
   if (!active) return null;
   return (
     <Inner
@@ -66,6 +69,7 @@ export function MyPageView({ snapshot, totalScore, maxScore, active, onOpenAudit
       studyTotal={studyTotal}
       onStartLevelCheck={onStartLevelCheck}
       onOpenLab={onOpenLab}
+      studyPassed={studyPassed}
     />
   );
 }
@@ -80,6 +84,7 @@ function Inner({
   studyTotal,
   onStartLevelCheck,
   onOpenLab,
+  studyPassed,
 }: Omit<MyPageViewProps, "active">) {
   const [limit, setLimit] = useState(20);
   const level = useLevelResult();
@@ -119,6 +124,8 @@ function Inner({
             <Stat label="初回正答率" value={accuracy === null ? "—" : pct(accuracy)} unit={graded.length ? `${passes}/${graded.length}` : ""} />
           </dl>
         </header>
+
+        <SkillSheetSection snapshot={snapshot} studyPassed={studyPassed} streakDays={streak.current} />
 
         {/* セキュリティレベル */}
         <section className="space-y-3">

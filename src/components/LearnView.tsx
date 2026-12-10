@@ -11,6 +11,9 @@ import { Stage31SqliLab } from "@/components/learn/Stage31SqliLab";
 import { ScaffoldingPilot } from "@/components/scaffolding/ScaffoldingPilot";
 import { ComingSoonStageView, StageLabProps } from "@/components/learn/StageSharedPanels";
 
+/** 足場 UI（逆算フック・理解度レンズ・コード付箋）を差し込む演習ステージ */
+const PILOT_STAGES: string[] = ["2-1", "3-1"];
+
 interface LearnViewProps {
   selectedStageId: string;
   onSelectStage: (stageId: string) => void;
@@ -174,19 +177,19 @@ export function LearnView({
         </div>
       )}
 
+      {PILOT_STAGES.includes(activeStage.id) && (
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 space-y-4">
+          <ScaffoldingPilot key={`h-${activeStage.id}`} id={`stage-${activeStage.id}`} part="hook" />
+          <ScaffoldingPilot key={`m-${activeStage.id}`} id={`stage-${activeStage.id}`} part="middle" />
+        </div>
+      )}
       {activeStage.id === "0-1" && <Stage01Lab key="0-1" {...labProps("0-1")} />}
       {activeStage.id === "1-2" && <Stage12Lab key="1-2" {...labProps("1-2")} />}
       {activeStage.id === "2-1" && <Stage21IdorLab key="2-1" {...labProps("2-1")} />}
-      {activeStage.id === "3-1" && (
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 space-y-4">
-          <ScaffoldingPilot id="stage-3-1" part="hook" />
-          <ScaffoldingPilot id="stage-3-1" part="middle" />
-        </div>
-      )}
       {activeStage.id === "3-1" && <Stage31SqliLab key="3-1" {...labProps("3-1")} />}
-      {activeStage.id === "3-1" && (
+      {PILOT_STAGES.includes(activeStage.id) && (
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-8">
-          <ScaffoldingPilot id="stage-3-1" part="bridge" />
+          <ScaffoldingPilot key={`b-${activeStage.id}`} id={`stage-${activeStage.id}`} part="bridge" />
         </div>
       )}
       {!activeStage.playable && (

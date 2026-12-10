@@ -1,3 +1,4 @@
+import { EXT_PILOTS } from "@/data/scaffoldingPilotData2";
 import type { NavAction } from "@/lib/appNav";
 import type { ReverseHookSpec } from "@/components/scaffolding/ReverseHookCard";
 import type { DepthLensProps } from "@/components/scaffolding/DepthLens";
@@ -262,4 +263,5 @@ customers.get("/", async (req, res) => {
 export const PILOTS: Record<string, ScaffoldingPilot> = {
   s12: JWT_PILOT,
   "stage-3-1": SQLI_PILOT,
+  ...EXT_PILOTS,
 };

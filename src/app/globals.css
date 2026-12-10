@@ -158,3 +158,29 @@ body {
 .dark-scroll::-webkit-scrollbar-thumb:hover {
   background: rgb(255 255 255 / 0.24);
 }
+
+/* ---- 検証済みスキルシート：印刷（A4 1 枚・白背景） ---- */
+@page {
+  size: A4;
+  margin: 8mm;
+}
+@media print {
+  body[data-print-sheet="1"] > *:not(#skill-sheet-print) {
+    display: none !important;
+  }
+  body[data-print-sheet="1"] {
+    background: #fff !important;
+  }
+  body[data-print-sheet="1"] #skill-sheet-print {
+    display: block !important;
+  }
+  body[data-print-sheet="1"] #skill-sheet-print .skill-sheet-a4 {
+    min-height: 0 !important;
+    padding: 0 !important;
+    break-inside: avoid;
+  }
+  body[data-print-sheet="1"] #skill-sheet-print * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

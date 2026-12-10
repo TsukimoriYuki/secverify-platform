@@ -883,6 +883,7 @@ export function PlatformShell() {
             onOpenModule={handleOpenModule}
             studyDone={STUDY_INDEX.filter((m) => studyProgress[m.id]?.passed).length}
             studyTotal={STUDY_INDEX.length}
+            studyPassed={STUDY_INDEX.filter((m) => studyProgress[m.id]?.passed).map((m) => m.id)}
             onStartLevelCheck={handleStartLevelCheck}
             onOpenLab={() => {
               goPractice("lab");
