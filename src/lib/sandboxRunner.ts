@@ -56,7 +56,7 @@ const BLOCKED_GLOBALS = [
 ];
 
 /** 先頭 1 行（改行を含めない）。行番号のずれを PRELUDE_LINES で補正する */
-function buildPrelude(): string {
+export function buildPrelude(): string {
   const names = JSON.stringify(BLOCKED_GLOBALS);
   return (
     `"use strict";const __post=self.postMessage.bind(self);__post({type:"start"});` +
@@ -139,20 +139,33 @@ export function buildSandboxScript(opts: Pick<RunOptions, "userCode" | "fnName" 
   return `${buildPrelude()}${setup}\n${opts.userCode}\n${harness(opts.tests, opts.fnName)}`;
 }
 
-export function runInSandbox(opts: RunOptions): Promise<SandboxRunResult> {
+export interface RawRunResult {
+  status: SandboxStatus;
+  /** Worker が post した、start / done / fatal 以外のメッセージ（到着順） */
+  messages: unknown[];
+  message?: string;
+  line?: number;
+  elapsedMs: number;
+}
+
+/**
+ * 組み立て済みの Worker スクリプトを、使い捨ての Blob Worker で実行する共通処理。
+ * - start を受け取った時点で input を送り、タイムアウト（既定 500ms）の計測を始める
+ * - 終了・タイムアウト・エラーのどの場合も worker.terminate() と URL.revokeObjectURL() を必ず行う
+ */
+export function runRawWorker(script: string, opts: { timeoutMs?: number; input?: unknown } = {}): Promise<RawRunResult> {
   const timeoutMs = opts.timeoutMs ?? SANDBOX_TIMEOUT_MS;
   const offset = 1; // ユーザーコードは 2 行目から始まる
-  const script = buildSandboxScript(opts);
 
-  return new Promise<SandboxRunResult>((resolve) => {
+  return new Promise<RawRunResult>((resolve) => {
     const started = performance.now();
-    const results: SandboxTestResult[] = [];
+    const messages: unknown[] = [];
     let settled = false;
     let blobUrl = "";
     let worker: Worker | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const finish = (r: Omit<SandboxRunResult, "elapsedMs" | "results"> & { results?: SandboxTestResult[] }) => {
+    const finish = (r: Omit<RawRunResult, "elapsedMs" | "messages">) => {
       if (settled) return;
       settled = true;
       if (timer) clearTimeout(timer);
@@ -162,7 +175,7 @@ export function runInSandbox(opts: RunOptions): Promise<SandboxRunResult> {
         /* 既に終了済み */
       }
       if (blobUrl) URL.revokeObjectURL(blobUrl);
-      resolve({ ...r, results: r.results ?? results, elapsedMs: Math.round(performance.now() - started) });
+      resolve({ ...r, messages, elapsedMs: Math.round(performance.now() - started) });
     };
 
     try {
@@ -180,17 +193,18 @@ export function runInSandbox(opts: RunOptions): Promise<SandboxRunResult> {
       });
     };
     worker.onmessage = (ev: MessageEvent) => {
-      const d = ev.data as { type?: string; id?: string; ok?: boolean; detail?: string; message?: string };
-      if (d?.type === "result" && typeof d.id === "string") {
-        results.push({ id: d.id, ok: d.ok === true, detail: String(d.detail ?? "") });
-      } else if (d?.type === "start") {
+      const d = ev.data as { type?: string; message?: string } | null;
+      if (d?.type === "start") {
         // Worker の起動時間を除き、ユーザーコードの実行開始からタイムアウトを数える
         if (timer) clearTimeout(timer);
         timer = setTimeout(onTimeout, timeoutMs);
+        if (opts.input !== undefined) worker?.postMessage(opts.input);
       } else if (d?.type === "done") {
         finish({ status: "done" });
       } else if (d?.type === "fatal") {
         finish({ status: "runtime-error", message: String(d.message ?? "実行エラー") });
+      } else {
+        messages.push(ev.data);
       }
     };
     worker.onerror = (ev: ErrorEvent) => {
@@ -207,4 +221,14 @@ export function runInSandbox(opts: RunOptions): Promise<SandboxRunResult> {
     // 起動待ちのガード（start を受け取るとタイムアウト計測を開始し直す）
     timer = setTimeout(onTimeout, 3000);
   });
+}
+
+export async function runInSandbox(opts: RunOptions): Promise<SandboxRunResult> {
+  const raw = await runRawWorker(buildSandboxScript(opts), { timeoutMs: opts.timeoutMs });
+  const results: SandboxTestResult[] = [];
+  for (const m of raw.messages) {
+    const d = m as { type?: string; id?: string; ok?: boolean; detail?: string };
+    if (d?.type === "result" && typeof d.id === "string") results.push({ id: d.id, ok: d.ok === true, detail: String(d.detail ?? "") });
+  }
+  return { status: raw.status, results, message: raw.message, line: raw.line, elapsedMs: raw.elapsedMs };
 }

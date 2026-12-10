@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, XCircle, Play, RotateCcw, Lightbulb, Eye, EyeOff, ShieldAlert, Timer, BookOpen } from "lucide-react";
 import { PATCH_PROBLEMS, type PatchProblem, type PatchTest } from "@/data/patchSandboxData";
 import { runInSandbox, SANDBOX_TIMEOUT_MS, type SandboxRunResult } from "@/lib/sandboxRunner";
+import { CodeEditor } from "@/components/sandbox/CodeEditor";
 import { recordLabAttempt, useLabProgress } from "@/lib/labProgress";
 
 export interface LabPassInfo {
@@ -19,64 +20,6 @@ interface Props {
 }
 
 type Verdict = Record<string, { ok: boolean; detail: string }>;
-
-function CodeEditor({
-  value,
-  onChange,
-  errorLine,
-  disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  errorLine?: number;
-  disabled?: boolean;
-}) {
-  const gutterRef = useRef<HTMLDivElement>(null);
-  const lines = value.split("\n").length;
-  return (
-    <div className="flex rounded-md border border-slate-300 overflow-hidden bg-[#0F172A] focus-within:ring-2 focus-within:ring-[#2563EB]/60">
-      <div
-        ref={gutterRef}
-        aria-hidden
-        className="select-none overflow-hidden text-right font-mono text-xs leading-5 py-3 pl-2 pr-2 bg-[#0B1220] text-slate-500 shrink-0"
-        style={{ height: 360 }}
-      >
-        {Array.from({ length: lines }, (_, i) => (
-          <div key={i} className={errorLine === i + 1 ? "bg-rose-600/40 text-rose-200" : ""}>
-            {i + 1}
-          </div>
-        ))}
-      </div>
-      <textarea
-        aria-label="コードエディタ"
-        value={value}
-        disabled={disabled}
-        spellCheck={false}
-        wrap="off"
-        onChange={(e) => onChange(e.target.value)}
-        onScroll={(e) => {
-          if (gutterRef.current) gutterRef.current.scrollTop = e.currentTarget.scrollTop;
-        }}
-        onKeyDown={(e) => {
-          // Tab キーで 2 スペースを入力（フォーカス移動の代わり）。Esc を押すと次の Tab でフォーカスが外れる
-          if (e.key === "Tab" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            e.preventDefault();
-            const t = e.currentTarget;
-            const s = t.selectionStart;
-            const end = t.selectionEnd;
-            const next = t.value.slice(0, s) + "  " + t.value.slice(end);
-            onChange(next);
-            requestAnimationFrame(() => {
-              t.selectionStart = t.selectionEnd = s + 2;
-            });
-          }
-        }}
-        className="flex-1 min-w-0 resize-none bg-transparent text-slate-100 font-mono text-xs leading-5 p-3 outline-none overflow-auto whitespace-pre"
-        style={{ height: 360, tabSize: 2 }}
-      />
-    </div>
-  );
-}
 
 function TestRow({ t, v, running }: { t: PatchTest; v?: { ok: boolean; detail: string }; running: boolean }) {
   const red = t.kind === "red";
