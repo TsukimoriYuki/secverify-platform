@@ -1,7 +1,8 @@
 import type { SandboxTest } from "@/lib/sandboxRunner";
+import { PATCH_EXT } from "@/data/patchSandboxData2";
 
 /**
- * Auto-Exploit Patch Sandbox の演習データ（5 問）。
+ * Auto-Exploit Patch Sandbox の演習データ（基本 5 問 + 追加 7 問は patchSandboxData2.ts）。
  * すべて純粋な JavaScript 関数で、サーバー不要。コード中にバッククォートや ${ を使わない（String.raw で埋め込むため）。
  */
 export interface PatchTest extends SandboxTest {
@@ -407,4 +408,4 @@ function mergeSafeConfig(target, patch, depth = 0) {
     "Prototype Pollution は、マージ・クローン・パス指定の代入（set(obj, \"a.b\", v)）で、攻撃者が与えたキーをそのまま辿ることで起きます。対策は三層です：(1) __proto__ / constructor / prototype を完全一致で拒否する、(2) 新しいオブジェクトへ「自分のキーだけ」をコピーして元を書き換えない、(3) 設定のような用途では Object.create(null) や Map を使う。ライブラリ（lodash など）は常に最新に保ち、依存関係の監査で既知の汚染を検出します。",
 };
 
-export const PATCH_PROBLEMS: PatchProblem[] = [OPEN_REDIRECT, PATH_TRAVERSAL, XSS, BOLA, PROTO_POLLUTION];
+export const PATCH_PROBLEMS: PatchProblem[] = [OPEN_REDIRECT, PATH_TRAVERSAL, XSS, BOLA, PROTO_POLLUTION, ...PATCH_EXT];

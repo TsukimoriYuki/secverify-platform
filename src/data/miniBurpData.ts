@@ -1,4 +1,5 @@
 import type { BurpMode, HttpRequest, HttpResponse } from "@/lib/miniBurpEngine";
+import { BURP_EXT } from "@/data/miniBurpData2";
 
 /**
  * ブラウザ内ミニ Burp の 3 シナリオ（Attack First, Patch Second）。
@@ -6,7 +7,17 @@ import type { BurpMode, HttpRequest, HttpResponse } from "@/lib/miniBurpEngine";
  * ハンドラのコードには、バッククォートと ${ を使わない（String.raw で埋め込むため）。
  */
 
-export type BurpScenarioId = "idor" | "jwt" | "race";
+export type BurpScenarioId = "idor" | "jwt" | "race" | "orders" | "csrf" | "massassign" | "path" | "ssrf";
+
+export type BurpLevel = "入門" | "実戦" | "上級";
+
+/** 左ペイン（擬似ターゲットアプリ）の汎用表示。専用の見た目を持たないシナリオが使う */
+export interface BurpTargetView {
+  who: string;
+  tone: "idle" | "danger" | "ok";
+  headline: string;
+  lines: string[];
+}
 
 export interface BurpProbe {
   id: string;
@@ -25,6 +36,14 @@ export interface BurpScenario {
   short: string;
   cwe: string;
   relatedModuleId: string;
+  /** 難易度ラベル */
+  level: BurpLevel;
+  /** 関連する PR 監査の問題 ID（実在するもののみ） */
+  relatedAuditIds: string[];
+  /** 💥 何が起きる？ / 🔍 なんで起きる？ / 🛡️ どう防ぐ？ */
+  explain: { what: string; why: string; how: string };
+  /** 汎用の擬似ターゲット表示（省略時は専用レイアウト） */
+  targetView?: (view: { db: Record<string, unknown>; responses: HttpResponse[] }) => BurpTargetView;
   briefing: string;
   goal: string;
   attackHints: string[];
@@ -76,6 +95,13 @@ const IDOR: BurpScenario = {
   no: 1,
   title: "IDOR：他社の請求書を盗み見る",
   short: "IDOR",
+  level: "入門",
+  relatedAuditIds: ["110", "053"],
+  explain: {
+    what: "ログインしているだけの利用者が、URL の請求書番号を書き換えるだけで、他社の請求書（金額・取引先・社外秘のメモ）を読めます。",
+    why: "サーバーが「ログイン済みか」だけを確認し、「そのデータを見てよい人か」を確認していないためです。ID が連番で推測しやすいことも手伝います。",
+    how: "取得したオブジェクトの持ち主（tenantId など）を、サーバー側のセッション情報と照合してから返します。違えば 403 か 404 にします。",
+  },
   cwe: "CWE-639",
   relatedModuleId: "s15",
   briefing:
@@ -203,6 +229,13 @@ const JWT: BurpScenario = {
   no: 2,
   title: "JWT：署名を無視して admin になる",
   short: "JWT",
+  level: "実戦",
+  relatedAuditIds: ["117", "046"],
+  explain: {
+    what: "一般ユーザーが、JWT の role を admin に書き換えたり、alg を none にしたりするだけで、管理パネルに入れます。",
+    why: "サーバーが署名を検証せず、トークンの中身（誰でも書き換えられる部分）をそのまま信じているためです。",
+    how: "jwt.verify で署名・有効期限を検証し、許可する alg をサーバー側で固定します。認可の判断は、検証済みの payload だけで行います。",
+  },
   cwe: "CWE-347",
   relatedModuleId: "s12",
   briefing:
@@ -349,6 +382,13 @@ const RACE: BurpScenario = {
   no: 3,
   title: "Race Condition：1 回限りのクーポンを多重に使う",
   short: "Race",
+  level: "上級",
+  relatedAuditIds: ["047", "098"],
+  explain: {
+    what: "1 回しか使えないクーポンが、同時に送った複数のリクエストで、何回も適用されます。",
+    why: "「未使用か確認する」と「使用済みにする」の間にすき間があり、同時リクエストがそのすき間を通り抜けるためです（TOCTOU）。",
+    how: "確認と更新を、1 つの不可分な操作（条件付き UPDATE の影響行数で勝者を決める）にします。",
+  },
   cwe: "CWE-362",
   relatedModuleId: "s20",
   briefing:
@@ -455,4 +495,4 @@ async function handle(req, ctx) {
     "競合状態の対策は、確認と更新を 1 つの不可分な操作にすることです。DB なら UPDATE … WHERE used = false の影響行数で勝者を決める、ユニーク制約を使う、トランザクション分離レベルや行ロック（SELECT … FOR UPDATE）を使う、冪等キーで二重処理を防ぐ、といった方法があります。アプリ側の if 文だけで守ろうとしないのが原則です。なお、アプリ内メモリのロック（Set や変数のフラグなど）で守る方法は、サーバーが複数インスタンス（複数プロセス・複数コンテナ）で動くとロックが共有されず、別インスタンスに届いた同時リクエストに破られます。排他は必ず DB 側のアトミックな条件付き更新（この演習では ctx.db.coupons.claim() が相当）で行ってください。",
 };
 
-export const BURP_SCENARIOS: BurpScenario[] = [IDOR, JWT, RACE];
+export const BURP_SCENARIOS: BurpScenario[] = [IDOR, JWT, RACE, ...BURP_EXT];

@@ -8,7 +8,7 @@ import { CodeEditor } from "@/components/sandbox/CodeEditor";
 import { recordLabAttempt, useLabProgress } from "@/lib/labProgress";
 
 export interface LabPassInfo {
-  kind: "patch" | "burp";
+  kind: "patch" | "burp" | "incident";
   id: string;
   title: string;
   cwe: string;

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { BURP_INDEX, PATCH_INDEX } from "@/data/labIndex";
 
 /** 実戦ラボ（Patch Sandbox / Mini Burp）の合格記録。localStorage に型ガード付きで保存する。 */
 export interface LabEntry {
@@ -11,16 +12,18 @@ export interface LabEntry {
 export interface LabProgress {
   patch: Record<string, LabEntry>;
   burp: Record<string, LabEntry>;
+  /** インシデント調査（Case 01 / 02）。古い保存データには無いので、読み込み時に空で補う */
+  incident: Record<string, LabEntry>;
 }
 
-/** 公開中の実戦ラボの数（Patch Sandbox 5 問 + Mini Burp 3 シナリオ） */
-export const PATCH_TOTAL = 5;
-export const BURP_TOTAL = 3;
+/** 公開中の実戦ラボの数。データ本体ではなく軽量な索引の長さから求める（追加しても自動で追従する） */
+export const PATCH_TOTAL = PATCH_INDEX.length;
+export const BURP_TOTAL = BURP_INDEX.length;
 
-export type LabKind = "patch" | "burp";
+export type LabKind = "patch" | "burp" | "incident";
 
 const KEY = "secverify_lab_v1";
-const EMPTY: LabProgress = { patch: {}, burp: {} };
+const EMPTY: LabProgress = { patch: {}, burp: {}, incident: {} };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 let cachedRaw: string | null | undefined;
@@ -47,7 +50,7 @@ export function parseLabProgress(raw: string | null): LabProgress {
   try {
     const p: unknown = JSON.parse(raw);
     if (!isObj(p)) return EMPTY;
-    return { patch: parseGroup(p.patch), burp: parseGroup(p.burp) };
+    return { patch: parseGroup(p.patch), burp: parseGroup(p.burp), incident: parseGroup(p.incident) };
   } catch {
     return EMPTY;
   }

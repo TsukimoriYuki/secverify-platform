@@ -8,6 +8,8 @@
  * - すべてのクイズに 3 行の噛み砕き解説（何が起きる？／なんで起きる？／どう防ぐ？）。励ますトーンで、怒らない。
  */
 
+import { BURP_INDEX, PATCH_INDEX } from "@/data/labIndex";
+
 export interface GentleQuiz {
   id: string;
   question: string;
@@ -713,8 +715,8 @@ const UNIT_BOSS: Record<string, BossNode> = {
 
 /** Phase 2〜5 のマイルストーン（既存の演習が本体） */
 const MILESTONES: BossNode[] = [
-  boss("boss-p2", 2, "mid", "🔑", "Phase 2：認証・認可（Mini Burp）", "IDOR・JWT・Race の 3 シナリオを、攻撃して、直して、検証しよう。", { kind: "sandbox" }),
-  boss("boss-p3", 3, "mid", "🛡", "Phase 3：Patch Sandbox（5 問）", "攻撃コードを全部ブロックするように、自分の手でコードを直そう。", { kind: "sandbox" }),
+  boss("boss-p2", 2, "mid", "🔑", "Phase 2：認証・認可（Mini Burp）", `IDOR・JWT・Race・CSRF・SSRF など ${BURP_INDEX.length} シナリオを、攻撃して、直して、検証しよう。`, { kind: "sandbox" }),
+  boss("boss-p3", 3, "mid", "🛡", `Phase 3：Patch Sandbox（${PATCH_INDEX.length} 問）`, "攻撃コードを全部ブロックするように、自分の手でコードを直そう。", { kind: "sandbox" }),
   boss("boss-p4", 4, "big", "👑", "Phase 4：PR Audit（5 問ずつ挑戦）", "AI が書いた PR から、危ない 1 行を見抜こう（まずは 5 問）。", { kind: "audit", ids: ["041", "111", "043", "116", "110"] }),
   boss("boss-p5a", 5, "big", "🕵", "Phase 5：インシデント調査", "生ログと通信記録から、攻撃を追跡して報告書にまとめよう。", { kind: "tab", tab: "portfolio" }),
   boss("boss-p5b", 5, "final", "🎓", "卒業試験：Capstone", "総合問題に合格すれば卒業。検証済みスキルシートを受け取ろう。", { kind: "study", id: "s30" }),

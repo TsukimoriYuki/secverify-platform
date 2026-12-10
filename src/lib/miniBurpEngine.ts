@@ -86,8 +86,23 @@ const __own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
 const __clone=(v)=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
 const __tick=()=>new Promise((r)=>setTimeout(r,0));
 function __json(status,obj,headers){return {status:status,headers:Object.assign({"content-type":"application/json"},headers||{}),body:JSON.stringify(obj)};}
+function __tableApi(state,name){
+  const t=state.tables&&__own(state.tables,name)?state.tables[name]:null;
+  return {
+    get:async function(id){await __tick();return t&&__own(t,String(id))?__clone(t[String(id)]):undefined;},
+    put:async function(id,v){await __tick();if(t)t[String(id)]=__clone(v);},
+    list:async function(){await __tick();return t?Object.keys(t).map(function(k){return __clone(t[k]);}):[];}
+  };
+}
+function __norm(p){const out=[];const abs=String(p).charAt(0)==="/";for(const s of String(p).split("/")){if(s===""||s===".")continue;if(s===".."){out.pop();continue;}out.push(s);}return (abs?"/":"")+out.join("/");}
+const __pathApi={normalize:__norm,resolve:function(base,p){p=String(p);return p.charAt(0)==="/"?__norm(p):__norm(String(base)+"/"+p);},basename:function(p){const a=String(p).split("/").filter(Boolean);return a.length?a[a.length-1]:"";}};
+function __filesApi(state){return {read:async function(p){await __tick();const k=__norm(p);return __own(state.files,k)?String(state.files[k]):null;}};}
+function __httpApi(state){return {get:async function(url){await __tick();let u;try{u=new URL(String(url));}catch(e){return {status:0,body:"invalid url"};}
+  const net=state.network||{};const href=u.href;let best="";for(const k of Object.keys(net)){if(href.indexOf(k)===0&&k.length>best.length)best=k;}
+  return best?{status:200,body:String(net[best])}:{status:502,body:"unreachable"};}};}
 function __makeDb(state){
   return {
+    table:function(name){return __tableApi(state,String(name));},
     invoices:{get:async function(id){await __tick();return __own(state.invoices,String(id))?__clone(state.invoices[String(id)]):undefined;}},
     coupons:{
       get:async function(code){await __tick();return __own(state.coupons,code)?__clone(state.coupons[code]):undefined;},
@@ -113,7 +128,7 @@ const __runner=function(){
       req.json=parsed;
       const sid=/(?:^|;\s*)session=([^;]*)/.exec(headers["cookie"]||"");
       const session=sid&&__own(state.sessions,sid[1])?__clone(state.sessions[sid[1]]):null;
-      const ctx={db:db,session:session,json:__json,jwt:__jwtApi,secret:__SECRET};
+      const ctx={db:db,session:session,json:__json,jwt:__jwtApi,secret:__SECRET,files:__filesApi(state),http:__httpApi(state),path:__pathApi};
       try{
         const res=await handle(req,ctx);
         if(!res||typeof res.status!=="number")return __json(500,{error:"handle() は ctx.json(status, body) の戻り値を返してください"});

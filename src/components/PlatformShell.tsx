@@ -6,7 +6,7 @@ import { HomeView } from "@/components/home/HomeView";
 import { MyPageView } from "@/components/mypage/MyPageView";
 import { LearnView } from "@/components/LearnView";
 import dynamic from "next/dynamic";
-import { ChallengePortfolioView } from "@/components/ChallengePortfolioView";
+import { IncidentHub } from "@/components/incident/IncidentHub";
 import { FoundationView } from "@/components/foundations/FoundationView";
 import type { StudyProgress } from "@/components/study/StudyView";
 import { StudyViewLoader } from "@/components/study/StudyViewLoader";
@@ -973,7 +973,9 @@ export function PlatformShell() {
         {activeTab === "event" && <EventView />}
 
         <div className={activeTab === "practice" && practiceSub === "incident" ? "block" : "hidden"}>
-          <ChallengePortfolioView
+          <IncidentHub
+            onLabPass={handleLabPass}
+            onOpenStudy={(id) => handleOpenModule({ kind: "study", id })}
             key={`ch-${resetKey}`}
             isActive={activeTab === "practice" && practiceSub === "incident"}
             totalScore={totalScore}

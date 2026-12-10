@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Code2, Network } from "lucide-react";
 import { clearPendingLab, peekPendingLab } from "@/lib/appNav";
+import { BURP_TOTAL, PATCH_TOTAL } from "@/lib/labProgress";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
 // 演習データ（攻撃ペイロード・ハンドラ・模範解答）は、タブを開いたときだけ別チャンクとして読み込む
@@ -26,8 +27,8 @@ export function SandboxHub({ onPass, onOpenStudy }: Props) {
   }, []);
   const [tab, setTab] = useState<Tab>(pending?.tab ?? "patch");
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: "patch", label: "Patch Sandbox（5 問）", icon: <Code2 className="w-4 h-4" /> },
-    { id: "burp", label: "ミニ Burp（3 シナリオ）", icon: <Network className="w-4 h-4" /> },
+    { id: "patch", label: `Patch Sandbox（${PATCH_TOTAL} 問）`, icon: <Code2 className="w-4 h-4" /> },
+    { id: "burp", label: `ミニ Burp（${BURP_TOTAL} シナリオ）`, icon: <Network className="w-4 h-4" /> },
   ];
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">

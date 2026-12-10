@@ -6,7 +6,8 @@ import { Check, ClipboardCopy, Printer } from "lucide-react";
 import { SkillRadar } from "@/components/lp/SkillRadar";
 import type { ProgressSnapshot } from "@/lib/activity";
 import { displayStreak, useHabit } from "@/lib/habitEngine";
-import { useLabProgress } from "@/lib/labProgress";
+import { BURP_TOTAL, PATCH_TOTAL, useLabProgress } from "@/lib/labProgress";
+import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import { useEventBadges, type EventBadges } from "@/lib/eventProgress";
 import { buildSkillMarkdown, computeSkillSheet, type SkillSheet } from "@/lib/skillMetrics";
 
@@ -107,7 +108,7 @@ export function SkillSheetSection({ snapshot, studyPassed, streakDays }: Props) 
 
       <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-white/10 bg-white/10 text-center sm:grid-cols-4">
         <Fact label="連続ストリーク" value={`${sheet.streak} 日`} />
-        <Fact label="Mini Burp / Patch" value={`${c.burp}/3 ・ ${c.patch}/5`} />
+        <Fact label="Mini Burp / Patch" value={`${c.burp}/${BURP_TOTAL} ・ ${c.patch}/${PATCH_TOTAL}`} />
         <Fact label="PR Audit" value={`${c.prPassed}/${c.prTotal}`} />
         <Fact label="Capstone" value={c.capstone ? "合格" : "未合格"} />
       </dl>
@@ -171,8 +172,9 @@ function PrintSheet({ sheet, badges }: { sheet: SkillSheet; badges: EventBadges 
       </div>
       <h2 className="mt-4 border-b border-slate-300 pb-0.5 text-xs font-bold">クリア済みの実戦ラボ</h2>
       <ul className="mt-1 grid grid-cols-2 gap-x-6 gap-y-0.5">
-        <li>Mini Burp：{c.burp}/3 シナリオ</li>
-        <li>Patch Sandbox：{c.patch}/5 問</li>
+        <li>Mini Burp：{c.burp}/{BURP_TOTAL} シナリオ</li>
+        <li>Patch Sandbox：{c.patch}/{PATCH_TOTAL} 問</li>
+        <li>インシデント調査：{c.incident}/{INCIDENT_CASE_INDEX.length} ケース</li>
         <li>PR Audit：{c.prPassed}/{c.prTotal} 問</li>
         <li>Capstone：{c.capstone ? "合格" : "未合格"}</li>
         <li>講座（理解度チェック）：{c.modulesDone} 章完了</li>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { AlertTriangle, BookOpen, CheckCircle2, Eye, EyeOff, Lightbulb, Play, RotateCcw, Send, ShieldAlert, ShieldCheck, Timer, XCircle, Zap } from "lucide-react";
+import { requestNavigate } from "@/lib/appNav";
 import { BURP_SCENARIOS, type BurpProbe, type BurpScenario } from "@/data/miniBurpData";
 import {
   formatHeaders,
@@ -105,7 +106,21 @@ function TargetApp({ sc, view, patched }: { sc: BurpScenario; view: ScenState["v
   );
 
   let content: React.ReactNode;
-  if (sc.id === "idor") {
+  if (sc.targetView) {
+    const tv = sc.targetView(view);
+    const box = tv.tone === "danger" ? "border-rose-300 bg-rose-50" : tv.tone === "ok" ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white";
+    content = (
+      <div className="space-y-3" data-target-tone={tv.tone}>
+        <p className="text-xs text-slate-500">{tv.who}</p>
+        <div className={`rounded-md border p-3 text-sm space-y-1 ${box}`}>
+          <div className={`font-semibold ${tv.tone === "danger" ? "text-rose-700" : "text-[#0F172A]"}`}>{tv.headline}</div>
+          {tv.lines.map((l, i) => (
+            <div key={i} className="text-xs text-slate-600 font-mono break-all">{l}</div>
+          ))}
+        </div>
+      </div>
+    );
+  } else if (sc.id === "idor") {
     const foreign = body && typeof body.tenantId === "string" && body.tenantId !== "t-acme";
     content = (
       <div className="space-y-3">
@@ -313,6 +328,7 @@ export function MiniBurpView({ onPass, onOpenStudy, initialIndex = 0 }: Props & 
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-mono font-semibold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">{sc.cwe}</span>
           <h2 className="text-sm font-semibold text-[#0F172A]">{sc.title}</h2>
+          <span data-burp-level={sc.level} className={`text-[11px] font-semibold px-1.5 py-0.5 rounded border ${sc.level === "入門" ? "bg-emerald-50 text-emerald-700 border-emerald-200" : sc.level === "実戦" ? "bg-amber-50 text-amber-700 border-amber-200" : "bg-violet-50 text-violet-700 border-violet-200"}`}>{sc.level}</span>
           {alreadyPassed && <span className="text-[11px] font-semibold text-emerald-700">✓ クリア済み</span>}
         </div>
         <p className="text-sm leading-relaxed text-[#475569]">{sc.briefing}</p>
@@ -327,6 +343,17 @@ export function MiniBurpView({ onPass, onOpenStudy, initialIndex = 0 }: Props & 
             <BookOpen className="w-3.5 h-3.5" />
             関連する 30 分授業スライドで復習する
           </button>
+          {sc.relatedAuditIds.slice(0, 2).map((aid) => (
+            <button key={aid} type="button" onClick={() => requestNavigate({ kind: "audit", id: aid })} className="inline-flex items-center gap-1.5 text-xs text-[#2563EB] hover:underline cursor-pointer">
+              <ShieldAlert className="w-3.5 h-3.5" />
+              PR 監査 #{aid} で実コードを読む
+            </button>
+          ))}
+        </div>
+        <div className="grid sm:grid-cols-3 gap-2 text-xs leading-relaxed" data-burp-explain>
+          <div className="rounded-md border border-rose-200 bg-rose-50/60 p-2.5"><div className="font-semibold text-rose-800 mb-0.5">💥 何が起きる？</div>{sc.explain.what}</div>
+          <div className="rounded-md border border-amber-200 bg-amber-50/60 p-2.5"><div className="font-semibold text-amber-800 mb-0.5">🔍 なんで起きる？</div>{sc.explain.why}</div>
+          <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-2.5"><div className="font-semibold text-emerald-800 mb-0.5">🛡️ どう防ぐ？</div>{sc.explain.how}</div>
         </div>
       </div>
 

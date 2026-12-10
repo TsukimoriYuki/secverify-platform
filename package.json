@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "verify:pr": "node scripts/verify-pr-audit.mjs",
+    "verify:labs": "node scripts/verify-labs.mjs",
     "prebuild": "npm run verify:pr"
   },
   "dependencies": {

@@ -3,6 +3,7 @@ import type { ProgressSnapshot } from "@/lib/activity";
 import type { HabitState } from "@/lib/habitEngine";
 import type { LabProgress } from "@/lib/labProgress";
 import { BURP_TOTAL, PATCH_TOTAL } from "@/lib/labProgress";
+import { INCIDENT_CASE_INDEX } from "@/data/labIndex";
 import type { EventBadges } from "@/lib/eventProgress";
 
 /**
@@ -15,7 +16,9 @@ export const QUEST_TOTAL = 24;
 /** イベントバッジの満点換算の個数（開催 3 回分） */
 export const EVENT_BADGE_CAP = 3;
 const STAGE_TOTAL = 4;
-const INCIDENT_TOTAL = 3;
+/** インシデント調査のケース数（Case 01・02 + 卒業試験の Case 03）。ID 索引の長さから求める */
+const INCIDENT_TOTAL = INCIDENT_CASE_INDEX.length;
+const CAPSTONE_CASE_ID = "case03-capstone";
 
 const FORENSIC_STUDY = ["s27", "s28", "s29", "s30"];
 const AI_STUDY = ["s23"];
@@ -86,7 +89,11 @@ export function computeSkillSheet(input: SkillInputs, streakDays: number): Skill
   const aiPassed = aiCases.filter((c) => snapshot.prAudits[c.id]?.passed).length;
 
   const a = snapshot.challengeAnswers;
-  const incident = Number(a.q1Solved) + Number(a.q2Solved) + Number(a.q3Solved);
+  // 完了したケース数。Case 03（既存の卒業試験）は 3 問すべて正解で 1 ケース。途中まで解いた分は、従来どおり部分点として数える
+  const capQ = Number(a.q1Solved) + Number(a.q2Solved) + Number(a.q3Solved);
+  const newCases = INCIDENT_CASE_INDEX.filter((id) => id !== CAPSTONE_CASE_ID && labs.incident[id]?.passed === true).length;
+  const incident = newCases + (capQ === 3 ? 1 : 0);
+  const incidentScore = newCases + capQ / 3;
   const capstone = snapshot.activityLog.some((e) => e.kind === "study" && e.refId === "s30" && e.result === "PASS" && e.title.includes("ハンズオン"));
 
   const defenseDone = DEFENSE_STUDY.filter((id) => passedSet.has(id)).length;
@@ -99,7 +106,7 @@ export function computeSkillSheet(input: SkillInputs, streakDays: number): Skill
   const review = safeCases.length > 0 ? 0.8 * ratio(prPassed, prTotal) + 0.2 * ratio(safePassed, safeCases.length) : ratio(prPassed, prTotal);
   const defense = 0.4 * ratio(patch, PATCH_TOTAL) + 0.25 * ratio(stagesPatched, STAGE_TOTAL) + 0.2 * ratio(defenseDone, DEFENSE_STUDY.length) + 0.15 * ratio(quest, QUEST_TOTAL);
   const forensic =
-    0.35 * ratio(incident, INCIDENT_TOTAL) + 0.35 * ratio(forensicDone, FORENSIC_STUDY.length) + 0.2 * (capstone ? 1 : 0) + 0.1 * ratio(badgeCount, EVENT_BADGE_CAP);
+    0.35 * ratio(incidentScore, INCIDENT_TOTAL) + 0.35 * ratio(forensicDone, FORENSIC_STUDY.length) + 0.2 * (capstone ? 1 : 0) + 0.1 * ratio(badgeCount, EVENT_BADGE_CAP);
   const ai = 0.5 * ratio(aiDone, AI_STUDY.length) + 0.3 * (aiCases.length ? ratio(aiPassed, aiCases.length) : 0) + 0.2 * ratio(badgeCount, EVENT_BADGE_CAP);
 
   const axes: AxisResult[] = [
@@ -125,7 +132,7 @@ export function computeSkillSheet(input: SkillInputs, streakDays: number): Skill
       label: "フォレンジック",
       score: clamp(forensic),
       formula: "インシデント調査 35% ＋ ログ/PCAP 系講座 35% ＋ Capstone 20% ＋ イベントバッジ 10%",
-      evidence: [`インシデント調査 ${incident}/${INCIDENT_TOTAL} 問`, `ログ・PCAP・IR 講座 ${forensicDone}/${FORENSIC_STUDY.length} 章`, `Capstone ${capstone ? "合格" : "未合格"}`, `イベントバッジ ${badgeCount}/${EVENT_BADGE_CAP}`],
+      evidence: [`インシデント調査 ${incident}/${INCIDENT_TOTAL} ケース完了（Case 03 は 3 問中 ${capQ} 問）`, `ログ・PCAP・IR 講座 ${forensicDone}/${FORENSIC_STUDY.length} 章`, `Capstone ${capstone ? "合格" : "未合格"}`, `イベントバッジ ${badgeCount}/${EVENT_BADGE_CAP}`],
     },
     {
       label: "AIセキュリティ対応力",
@@ -165,6 +172,7 @@ export function buildSkillMarkdown(sheet: SkillSheet, badges: EventBadges, now: 
   lines.push("", "### クリア済みの実戦ラボ", "");
   lines.push(`- Mini Burp: ${c.burp}/${BURP_TOTAL} シナリオ`);
   lines.push(`- Patch Sandbox: ${c.patch}/${PATCH_TOTAL} 問`);
+  lines.push(`- インシデント調査: ${c.incident}/${INCIDENT_TOTAL} ケース`);
   lines.push(`- PR Audit: ${c.prPassed}/${c.prTotal} 問`);
   lines.push(`- Capstone（卒業総合演習）: ${c.capstone ? "合格" : "未合格"}`);
   lines.push(`- 講座（理解度チェック）: ${c.modulesDone} 章完了`, "");
