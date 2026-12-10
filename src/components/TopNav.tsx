@@ -12,6 +12,7 @@ import {
   Swords,
 } from "lucide-react";
 import { ViewTab } from "@/types/platform";
+import { scrollToId } from "@/components/lp/scroll";
 
 interface TopNavProps {
   activeTab: ViewTab;
@@ -93,6 +94,53 @@ export function TopNav({
       allDone: labDoneCount === labTotal,
     },
   ];
+
+  // ホーム（LP）では、導線を絞ったランディング用ヘッダーを出す。他のタブでは従来の全タブナビ
+  if (activeTab === "home") {
+    const links: { label: string; run: () => void }[] = [
+      { label: "クエストパス", run: () => scrollToId("quest-path") },
+      { label: "需要・到達レベル", run: () => scrollToId("market-demand") },
+      { label: "実戦ラボ", run: () => onSelectTab("sandbox") },
+      { label: "教材ライブラリ", run: () => onSelectTab("map") },
+      { label: "マイページ", run: () => onSelectTab("mypage") },
+    ];
+    return (
+      <header className="fixed top-0 left-0 right-0 z-50 h-12 bg-sv-0/95 backdrop-blur border-b border-white/10 flex items-center justify-between gap-2 px-3 sm:px-5 select-none">
+        <div className="flex items-center gap-2 sm:gap-5 h-full min-w-0">
+          <button
+            type="button"
+            onClick={() => onSelectTab("home")}
+            className="flex items-center gap-2 pr-2 sm:pr-4 sm:border-r border-white/10 h-6 shrink-0 cursor-pointer"
+            aria-label="SecVerify ホーム"
+          >
+            <Shield className="w-4 h-4 text-cyan-300" strokeWidth={2} />
+            <span className="hidden sm:inline text-sm font-semibold tracking-tight text-zinc-100">SecVerify</span>
+            <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-cyan-400/15 text-cyan-300">v2.0</span>
+          </button>
+          <nav className="flex items-center h-full gap-0.5 overflow-x-auto dark-scroll" aria-label="ランディングのナビゲーション">
+            {links.map((l) => (
+              <button
+                key={l.label}
+                type="button"
+                onClick={l.run}
+                className="h-full px-2 sm:px-3 text-xs text-zinc-400 hover:text-zinc-50 transition-colors duration-100 cursor-pointer whitespace-nowrap"
+              >
+                {l.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <button
+          type="button"
+          onClick={() => scrollToId("quick-lab")}
+          className="shrink-0 h-8 px-3 sm:px-4 rounded-md bg-cyan-400 hover:bg-cyan-300 text-zinc-950 text-xs font-semibold cursor-pointer transition-colors duration-100"
+        >
+          <span className="hidden sm:inline">今すぐ始める（無料）</span>
+          <span className="sm:hidden">始める</span>
+        </button>
+      </header>
+    );
+  }
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 h-12 bg-sv-0 border-b border-white/10 flex items-center justify-between gap-2 px-3 sm:px-5 select-none">

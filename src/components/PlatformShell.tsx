@@ -842,12 +842,15 @@ export function PlatformShell() {
       <main className="pt-12">
         {activeTab === "home" && (
           <HomeView
-            onStartAudit={() => handleOpenModule({ kind: "pr-audit" })}
-            onOpenMyPage={() => {
-              setActiveTab("mypage");
+            onOpenTab={(tab) => {
+              handleSelectTab(tab);
               goTop();
             }}
-            onOpenMap={handleBackToMap}
+            onOpenAudit={(id) => {
+              setAuditJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+              setActiveTab("pr-audit");
+              goTop();
+            }}
           />
         )}
 
