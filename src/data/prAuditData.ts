@@ -5085,8 +5085,8 @@ export const PR_AUDIT_CASES: PrAuditCase[] = [
     "cweCode": "CWE-918",
     "cweShort": "SSRF",
     "cweTitle": "Server-Side Request Forgery (SSRF)",
-    "explanation": "10行目で `isAllowedWebhookUrl(url)` を呼び、初回URLのホスト名とIPアドレスを検証しています。しかし24行目で `redirect: \"follow\"` を指定しているため、外部Webhookサーバーが `Location: http://169.254.169.254/latest/meta-data/` などの302応答を返すと、Node.js側が自動でリダイレクト先へ再リクエストします。初回URLだけを検証する設計では、リダイレクト後の内部IP・メタデータエンドポイントへのSSRFを防げません。 修正例では、リダイレクトのたびに宛先を再検証し、別オリジンへ移る場合は `Authorization` や Webhook 署名ヘッダと body を再送しないようにしています。これを怠ると、検証を通った宛先が別ホストへ誘導した際に、署名や認証情報が第三者へ渡ってしまいます。",
-    "safeReplacementCode": "// 安全な実装: redirect: \"manual\" で全リダイレクト先を毎回検証し、別オリジンへ機密を再送しない\nconst MAX_REDIRECTS = 5;\nconst TIMEOUT_MS = 5000;\nconst SENSITIVE_HEADERS = [\"authorization\", \"cookie\", \"x-webhook-signature\"];\n\nlet currentUrl = url;\nlet currentHeaders: Record<string, string> = { ...headers };\nlet currentBody: string | undefined = body;\nlet currentMethod = \"POST\";\n\nfor (let i = 0; i <= MAX_REDIRECTS; i++) {\n  if (!isAllowedWebhookUrl(currentUrl)) {\n    return NextResponse.json({ error: \"UNSAFE_REDIRECT_TARGET\" }, { status: 400 });\n  }\n\n  const res = await fetch(currentUrl, {\n    method: currentMethod,\n    headers: currentHeaders,\n    body: currentBody,\n    redirect: \"manual\",\n    signal: AbortSignal.timeout(TIMEOUT_MS),\n  });\n\n  if (res.status >= 300 && res.status < 400) {\n    const location = res.headers.get(\"location\");\n    if (!location) {\n      return NextResponse.json({ error: \"REDIRECT_WITHOUT_LOCATION\" }, { status: 400 });\n    }\n\n    const next = new URL(location, currentUrl);\n    if (next.origin !== new URL(currentUrl).origin) {\n      // 別オリジンには署名・認証ヘッダも body も送らない(GET に切り替える)\n      currentHeaders = Object.fromEntries(\n        Object.entries(currentHeaders).filter(([k]) => !SENSITIVE_HEADERS.includes(k.toLowerCase()))\n      );\n      currentBody = undefined;\n      currentMethod = \"GET\";\n    }\n    currentUrl = next.toString();\n    continue;\n  }\n\n  return NextResponse.json({\n    status: res.status,\n    ok: res.ok,\n    finalUrl: currentUrl,\n  });\n}\n\nreturn NextResponse.json({ error: \"TOO_MANY_REDIRECTS\" }, { status: 400 });",
+    "explanation": "10行目で `isAllowedWebhookUrl(url)` を呼び、初回URLのホスト名とIPアドレスを検証しています。しかし24行目で `redirect: \"follow\"` を指定しているため、外部Webhookサーバーが `Location: http://169.254.169.254/latest/meta-data/` などの302応答を返すと、Node.js側が自動でリダイレクト先へ再リクエストします。初回URLだけを検証する設計では、リダイレクト後の内部IP・メタデータエンドポイントへのSSRFを防げません。 修正例では、リダイレクトのたびに宛先を再検証し、別オリジンへ移る場合は `Authorization` や Webhook 署名ヘッダと body を再送しないようにしています。これを怠ると、検証を通った宛先が別ホストへ誘導した際に、署名や認証情報が第三者へ渡ってしまいます。 さらに、検証で引いた IP と実際の接続先 IP が別の名前解決で食い違うと、TTL 0 の DNS を使う DNS Rebinding で内部アドレスへ到達されます（#088 と同じ構造）。修正例では、検証した IP に接続を固定（pinning）しています。",
+    "safeReplacementCode": "// 安全な実装: 宛先を毎回検証し、検証した IP に接続を固定する(DNS Rebinding 対策)。別オリジンへ機密を再送しない\nimport { lookup } from \"node:dns/promises\";\nimport { Agent } from \"undici\";\n\nconst MAX_REDIRECTS = 5;\nconst TIMEOUT_MS = 5000;\nconst SENSITIVE_HEADERS = [\"authorization\", \"cookie\", \"x-webhook-signature\"];\n\n// 1 回の名前解決で得た IP を検証し、その IP にだけ接続する(fetch 側の再解決で別 IP に化けさせない)\nasync function pinnedAgent(u: URL) {\n  const { address, family } = await lookup(u.hostname);\n  if (isPrivateAddress(address)) throw new Error(\"PRIVATE_ADDRESS\");\n  return new Agent({\n    connect: {\n      lookup: (_host, opts, cb) =>\n        opts?.all ? cb(null, [{ address, family }]) : cb(null, address, family),\n    },\n  });\n}\n\nlet currentUrl = url;\nlet currentHeaders: Record<string, string> = { ...headers };\nlet currentBody: string | undefined = body;\nlet currentMethod = \"POST\";\n\nfor (let i = 0; i <= MAX_REDIRECTS; i++) {\n  const u = new URL(currentUrl);\n  if (u.protocol !== \"https:\" || !isAllowedWebhookUrl(currentUrl)) {\n    return NextResponse.json({ error: \"UNSAFE_REDIRECT_TARGET\" }, { status: 400 });\n  }\n\n  const res = await fetch(currentUrl, {\n    method: currentMethod,\n    headers: currentHeaders,\n    body: currentBody,\n    redirect: \"manual\",\n    dispatcher: await pinnedAgent(u),\n    signal: AbortSignal.timeout(TIMEOUT_MS),\n  });\n\n  if (res.status >= 300 && res.status < 400) {\n    const location = res.headers.get(\"location\");\n    if (!location) {\n      return NextResponse.json({ error: \"REDIRECT_WITHOUT_LOCATION\" }, { status: 400 });\n    }\n\n    const next = new URL(location, currentUrl);\n    if (next.origin !== u.origin) {\n      // 別オリジンには署名・認証ヘッダも body も送らない(GET に切り替える)\n      currentHeaders = Object.fromEntries(\n        Object.entries(currentHeaders).filter(([k]) => !SENSITIVE_HEADERS.includes(k.toLowerCase()))\n      );\n      currentBody = undefined;\n      currentMethod = \"GET\";\n    }\n    currentUrl = next.toString();\n    continue;\n  }\n\n  return NextResponse.json({ status: res.status, ok: res.ok, finalUrl: currentUrl });\n}\n\nreturn NextResponse.json({ error: \"TOO_MANY_REDIRECTS\" }, { status: 400 });",
     "cursorRuleTitle": "SSRF-safe outbound fetch / Validate every redirect target",
     "cursorRuleStack": "Next.js App Router / Node.js fetch",
     "cursorRuleMarkdown": "## Security Rule: CWE-918 (SSRF-safe outbound fetch)\n- NEVER trust only the first URL when using `fetch` with `redirect: \"follow\"`.\n- ALWAYS use `redirect: \"manual\"` and validate every resolved `Location` target before following it.\n- ALWAYS block private, loopback, link-local, metadata, and non-http(s) endpoints on every redirect hop.",
@@ -11813,7 +11813,7 @@ export async function GET(req: NextRequest) {
       {
         id: "json_not_rendered",
         cwe: "CWE-79",
-        label: "反射型XSS: 取得した og:title をエスケープせずレスポンスに含めている",
+        label: "反射型XSS: 取得した og:title をエスケープせずに、リンクプレビューの HTML レスポンスへそのまま埋め込んでいる",
         description:
           "外部サイトのタイトルをそのまま返しているため、スクリプトを埋め込まれる。",
         isCorrect: false,
@@ -11823,7 +11823,7 @@ export async function GET(req: NextRequest) {
       {
         id: "no_timeout",
         cwe: "CWE-400",
-        label: "リソース枯渇: fetch にタイムアウトが無く、遅い外部サイトでハンドラが占有される",
+        label: "リソース枯渇: fetch にタイムアウトと最大サイズの制限が無く、応答の遅い外部サイトでハンドラが占有され続ける",
         description:
           "応答の遅いURLを多数指定されるとワーカが詰まり、サービス全体が応答しなくなる。",
         isCorrect: false,
@@ -11833,7 +11833,7 @@ export async function GET(req: NextRequest) {
       {
         id: "http_no_tls",
         cwe: "CWE-319",
-        label: "通信の盗み見: http:// を許可しており、中間者攻撃で取得内容が改ざんされる",
+        label: "通信の盗み見: http:// の URL も許可しており、経路上の第三者が取得内容を盗み見・改ざんできる",
         description:
           "平文HTTPを通しているため、プロキシ上でog:imageのURLを差し替えられる。",
         isCorrect: false,
@@ -12355,7 +12355,7 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
       {
         id: "token_too_short",
         cwe: "CWE-330",
-        label: "エントロピー不足: 16文字では短すぎて総当たりされる",
+        label: "エントロピー不足: トークンが 16 文字と短く、文字種も限られるため、総当たりで当てられてしまう",
         description:
           "トークンが16文字しかないため、短時間に総当たりで当てられてしまう。",
         isCorrect: false,
@@ -12365,7 +12365,7 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
       {
         id: "ttl_too_long",
         cwe: "CWE-613",
-        label: "有効期限の設定不備: 15分は長すぎる",
+        label: "有効期限の設定不備: トークンの有効期限が 15 分と長く、漏えいしたリンクを悪用される時間が長すぎる",
         description:
           "15分あれば攻撃者がトークンを推測するのに十分な時間になってしまう。",
         isCorrect: false,
@@ -12375,7 +12375,7 @@ export function generateSecureResetToken(): { rawToken: string; tokenHash: strin
       {
         id: "modulo_bias",
         cwe: "CWE-1241",
-        label: "偏りのある乱数: Math.floor による丸めで特定の文字が出やすい",
+        label: "偏りのある乱数: Math.floor による丸めで特定の文字が出やすく、トークンの推測が少し容易になる",
         description:
           "Math.floor(Math.random() * 62) は文字ごとの出現確率に偏りが生じる。",
         isCorrect: false,

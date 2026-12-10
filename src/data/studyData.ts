@@ -1,4 +1,5 @@
 import { MODULE_OVERRIDES, buildFullSlides } from "./studySlidesFull";
+import { applyExtras } from "./studySlidesExtra";
 /**
  * 学習マップの教科書型モジュール（No.8〜30 のうち、実験器を持たないもの）。
  * 下書き: drafts/claude-manual/edu-modules-part1.ts / part2.ts を取り込み、ID を s{番号} に統一。
@@ -5824,7 +5825,7 @@ const S00_MODULE: StudyModule = {
 const FULL_SLIDES = buildFullSlides(STUDY_SLIDES);
 
 const STUDY_MODULES_WITH_SLIDES: StudyModule[] = [S00_MODULE, ...STUDY_MODULES_BASE].map((m) => {
-  const slides = FULL_SLIDES[m.id] ?? STUDY_SLIDES[m.id];
+  const slides = applyExtras(m.id, FULL_SLIDES[m.id] ?? STUDY_SLIDES[m.id]);
   // 完全版（12 枚以上）は 30 分の授業として扱う
   const withSlides: StudyModule = slides ? { ...m, slides, minutes: slides.length >= 12 ? 30 : m.minutes } : m;
   const boosted = withBeginnerBoost(withSlides);
