@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { LevelCheckModal } from "@/components/study/LevelCheckModal";
-import { LEVELS, LEVEL_QUESTIONS, LevelResult, clearLevelResult, isSkippable, loadLevelResult, saveLevelResult } from "@/lib/levelCheck";
+import { LEVELS, LEVEL_QUESTIONS, clearLevelResult, isSkippable, loadLevelResult, saveLevelResult, useLevelResult } from "@/lib/levelCheck";
 import {
   AVAILABLE_MODULES,
   ModuleTarget,
@@ -35,16 +35,15 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set([currentPhaseId]));
   const [drawer, setDrawer] = useState<RoadmapModule | null>(null);
-  const [levelResult, setLevelResult] = useState<LevelResult | null>(null);
+  const levelResult = useLevelResult();
   const [levelOpen, setLevelOpen] = useState(false);
 
-  useEffect(() => {
-    setLevelResult(loadLevelResult());
-  }, []);
-
-  useEffect(() => {
+  // 外部（マイページ等）からの合図で診断モーダルを開く（描画中の state 調整）
+  const [seenSignal, setSeenSignal] = useState(levelCheckSignal);
+  if (levelCheckSignal !== seenSignal) {
+    setSeenSignal(levelCheckSignal);
     if (levelCheckSignal > 0) setLevelOpen(true);
-  }, [levelCheckSignal]);
+  }
 
   /** 推奨モジュールの Phase を開き、該当行までスクロールして目に入れる */
   const reveal = (no: number) => {
@@ -136,12 +135,12 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
             </>
           )}
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           {levelResult && recommendedModule && (
             <button
               type="button"
               onClick={() => reveal(recommendedModule.no)}
-              className="h-9 px-3 rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
+              className="h-9 px-3 whitespace-nowrap rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
             >
               マップで位置を見る
             </button>
@@ -150,7 +149,7 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
             <button
               type="button"
               onClick={() => onOpenModule(recommendedModule.target as ModuleTarget)}
-              className="h-9 px-3 rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+              className="h-9 px-3 whitespace-nowrap rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
             >
               おすすめから始める
             </button>
@@ -158,7 +157,7 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
           <button
             type="button"
             onClick={() => setLevelOpen(true)}
-            className="h-9 px-3 rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
+            className="h-9 px-3 whitespace-nowrap rounded-md border border-slate-300 text-xs font-semibold text-[#0F172A] hover:bg-slate-50 cursor-pointer"
           >
             {levelResult ? "診断をやり直す" : "診断を始める"}
           </button>
@@ -167,9 +166,8 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
               type="button"
               onClick={() => {
                 clearLevelResult();
-                setLevelResult(null);
               }}
-              className="h-9 px-2 text-xs text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+              className="h-9 px-2 whitespace-nowrap text-xs text-[#64748B] hover:text-[#0F172A] cursor-pointer"
             >
               結果を消す
             </button>
@@ -349,7 +347,6 @@ export function RoadmapView({ doneByNo, onOpenModule, levelCheckSignal = 0 }: Ro
           }}
           onComplete={(r) => {
             saveLevelResult(r);
-            setLevelResult(r);
           }}
           onStart={(no) => {
             const target = AVAILABLE_MODULES.find((m) => m.no === no)?.target;

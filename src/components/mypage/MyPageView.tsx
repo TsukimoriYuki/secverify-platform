@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ProgressSnapshot,
   SKILL_CATEGORIES,
@@ -11,7 +11,7 @@ import {
 } from "@/lib/activity";
 import type { ActivityEvent, FoundationId, PlayableStageId } from "@/types/platform";
 import { ALL_MODULES, type ModuleTarget, moduleLabel } from "@/data/roadmapData";
-import { LEVELS, LEVEL_QUESTIONS, type LevelResult, loadLevelResult } from "@/lib/levelCheck";
+import { LEVELS, LEVEL_QUESTIONS, type LevelResult, useLevelResult } from "@/lib/levelCheck";
 
 interface MyPageViewProps {
   snapshot: ProgressSnapshot;
@@ -74,10 +74,7 @@ function Inner({
   onStartLevelCheck,
 }: Omit<MyPageViewProps, "active">) {
   const [limit, setLimit] = useState(20);
-  const [level, setLevel] = useState<LevelResult | null>(null);
-  useEffect(() => {
-    setLevel(loadLevelResult());
-  }, []);
+  const level = useLevelResult();
   const events = useMemo(() => collectEvents(snapshot), [snapshot]);
   const streak = useMemo(() => buildStreak(events, new Date()), [events]);
   const skills = useMemo(() => buildSkills(snapshot, events), [snapshot, events]);

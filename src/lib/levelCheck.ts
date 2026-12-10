@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 /**
  * セキュリティレベル診断（Level Check）。
  * 6 問（6 分野 × 1 問）の結果から Lv.1〜3 を判定し、推奨の開始モジュールを返す。
@@ -171,6 +173,39 @@ export function isSkippable(result: LevelResult | null, moduleNo: number): boole
 
 const STORAGE_KEY = "secverify_level_check_v1";
 
+/* ---- localStorage を外部ストアとして購読する（SSR / ハイドレーションでも安全） ---- */
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+let cachedRaw: string | null | undefined;
+let cachedValue: LevelResult | null = null;
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  window.addEventListener("storage", cb);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener("storage", cb);
+  };
+}
+
+function getSnapshot(): LevelResult | null {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    raw = null;
+  }
+  if (raw === cachedRaw) return cachedValue;
+  cachedRaw = raw;
+  cachedValue = loadLevelResult();
+  return cachedValue;
+}
+
+/** 診断結果（未診断・サーバー描画時は null）。保存・削除に追従して更新される */
+export function useLevelResult(): LevelResult | null {
+  return useSyncExternalStore(subscribe, getSnapshot, () => null);
+}
+
 export function loadLevelResult(): LevelResult | null {
   if (typeof window === "undefined") return null;
   try {
@@ -197,6 +232,7 @@ export function saveLevelResult(result: LevelResult): void {
   } catch {
     /* 保存できない環境では、結果を画面に表示するだけにする */
   }
+  emit();
 }
 
 export function clearLevelResult(): void {
@@ -205,4 +241,5 @@ export function clearLevelResult(): void {
   } catch {
     /* noop */
   }
+  emit();
 }
