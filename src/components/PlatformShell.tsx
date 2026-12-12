@@ -54,6 +54,7 @@ import { FOUNDATION_DEFS, getFoundation } from "@/data/foundationData";
 import { AVAILABLE_MODULES, FOUNDATION_POINTS, ModuleTarget, moduleLabel } from "@/data/roadmapData";
 import { parseDeepLink } from "@/lib/share";
 import { useNavigateListener } from "@/lib/appNav";
+import { SiteCredit } from "@/components/SiteCredit";
 import { sanitizeActivityLog } from "@/lib/activity";
 import type { LabPassInfo } from "@/components/sandbox/PatchSandboxView";
 
@@ -989,6 +990,7 @@ export function PlatformShell() {
           />
         </div>
       </main>
+      <SiteCredit />
     </div>
   );
 }
