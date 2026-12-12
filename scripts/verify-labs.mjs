@@ -614,7 +614,9 @@ console.log("\nSQLite Wasm ラボ（/sql-lab）:");
         }
       }
     }
-    for (const b of blocks) if (!b.path.startsWith("/sql-lab") && b.path !== "/*") fail("想定外のパスに CSP 上書きがあります: " + b.path);
+    // 学習動画（同一オリジン配信）の Cache-Control だけのブロックは許可する。CSP を上書き・解除するブロックは従来どおり禁止
+    for (const b of blocks) if (!b.path.startsWith("/sql-lab") && b.path !== "/*" && (b.csp.length > 0 || b.detach.length > 0)) fail("想定外のパスに CSP 上書きがあります: " + b.path);
+    if (!/(^|; )media-src 'self'(;|$)/.test(root.csp[0]) || /media-src[^;]*(\*|https?:)/.test(root.csp[0])) fail("/* の CSP の media-src が 'self' のみになっていません（学習動画は同一オリジン配信）");
   }
   const nextCfg = fs.readFileSync(path.join(ROOT, "next.config.ts"), "utf8");
   if (!/output:\s*"export"/.test(nextCfg)) fail('next.config.ts の output: "export" が失われています');

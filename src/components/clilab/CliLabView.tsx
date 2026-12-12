@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, RotateCcw, ShieldAlert, TerminalSquare } from "lucide-react";
@@ -193,6 +194,7 @@ export function CliLabView() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
+        <LessonVideoPlayer videoId="02_linux_forensics" variant="collapsible" />
         <p className="text-sm leading-relaxed text-[#475569]">
           侵害された本番サーバー <strong>prod-app-01</strong> の、ログと痕跡を、ブラウザ上の黒いシェルで自分の手で調べます。<code>grep</code>・<code>awk</code>・<code>sort</code>・<code>jq</code> などをパイプでつなぎ、攻撃の全体像を明らかにしてください。
         </p>

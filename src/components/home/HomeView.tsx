@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { PR_AUDIT_INDEX } from "@/data/prAuditIndex";
 import { AVAILABLE_MODULES } from "@/data/roadmapData";
 import { HeroQuickLab } from "@/components/lp/HeroQuickLab";
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
 import { MarketDemand, CareerRoadmap, QuestPath, TrustSection, KitSection, ClosingCta } from "@/components/lp/LpSections";
 import type { ViewTab } from "@/types/platform";
 import { buildThreatTemplates, type ThreatLine } from "@/components/home/threatLog";
@@ -142,6 +143,16 @@ export function HomeView({ onOpenTab, onOpenAudit }: HomeViewProps) {
                 ))}
               </ul>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 1.5 紹介動画（preload="none"。再生ボタンを押すまで本体は取得しない） */}
+      <section id="intro-video" className="border-b border-white/10 scroll-mt-12">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 py-10 space-y-4">
+          <h2 className="text-2xl font-semibold tracking-tight text-zinc-50">🎬 2分でわかる SecVerify</h2>
+          <div className="max-w-3xl">
+            <LessonVideoPlayer videoId="00_secverify_intro" variant="card" tone="dark" />
           </div>
         </div>
       </section>

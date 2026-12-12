@@ -1,5 +1,7 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
+import { getVideoForTarget } from "@/data/lessonVideos";
 import React, { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, LifeBuoy, X } from "lucide-react";
 import { FoundationProgress } from "@/types/platform";
@@ -89,6 +91,11 @@ export function FoundationView({ def, progress, onBackToMap, onRecordHint, onSub
           <h1 className="mt-1 text-xl sm:text-2xl font-semibold tracking-tight text-[#0F172A]">{def.title}</h1>
         </div>
       </div>
+
+      {(() => {
+        const video = getVideoForTarget(def.id);
+        return video ? <LessonVideoPlayer videoId={video.id} variant="collapsible" /> : null;
+      })()}
 
       {/* 1. 考え方 */}
       <section className="space-y-4 border-t border-slate-200 pt-6">

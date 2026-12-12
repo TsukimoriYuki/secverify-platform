@@ -45,3 +45,6 @@ drafts/
 
 # wrangler local state
 /.wrangler/
+
+# lesson videos (served same-origin from Cloudflare Pages; copied by npm run sync:videos, never committed)
+/public/videos/v3/

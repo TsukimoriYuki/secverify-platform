@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
 import { useState } from "react";
 import { AlertTriangle, BookOpen, CheckCircle2, Eye, EyeOff, Lightbulb, Play, RotateCcw, Send, ShieldAlert, ShieldCheck, Timer, XCircle, Zap } from "lucide-react";
 import { requestNavigate } from "@/lib/appNav";
@@ -309,6 +310,7 @@ export function MiniBurpView({ onPass, onOpenStudy, initialIndex = 0 }: Props & 
 
   return (
     <div className="space-y-5">
+      <LessonVideoPlayer videoId="04_http_tampering" variant="collapsible" />
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="シナリオ">
         {BURP_SCENARIOS.map((s, i) => (
           <button

@@ -9,6 +9,7 @@
     "lint": "eslint",
     "verify:pr": "node scripts/verify-pr-audit.mjs",
     "verify:labs": "node scripts/verify-labs.mjs",
+    "sync:videos": "node scripts/sync-lesson-videos.mjs",
     "prebuild": "npm run verify:pr"
   },
   "dependencies": {

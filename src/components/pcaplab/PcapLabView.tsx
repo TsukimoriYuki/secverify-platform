@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
 import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Filter, ShieldAlert, Waves, X } from "lucide-react";
@@ -187,6 +188,7 @@ export function PcapLabView() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-4 px-4 py-5 sm:px-6">
+        <LessonVideoPlayer videoId="03_packet_analysis" variant="collapsible" />
         <p className="text-sm leading-relaxed text-[#475569]">
           侵害が起きた時間帯の社内ネットワークのキャプチャ（{packets.length} パケット）を、Wireshark 風の画面で解析します。ディスプレイフィルタで絞り込み、パケットの階層構造とバイト列を読み、<strong>Follow TCP Stream</strong> で会話を復元してください。
         </p>

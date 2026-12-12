@@ -10,6 +10,8 @@
  *  - 書き込みは、全キーを検査し終えてから、まとめて行う。途中で失敗したら、元の値に戻す
  */
 
+import { LESSON_VIDEO_IDS } from "@/data/lessonVideos";
+
 export const BACKUP_FORMAT = "secverify-backup";
 export const BACKUP_VERSION = 1;
 /** インポートで受け付ける最大の文字数（約 2MB） */
@@ -172,6 +174,12 @@ const SCHEMAS: Record<string, Validator> = {
     const ids = ["m1", "m2", "m3", "m4", "m5"];
     for (const k of Object.keys(v.solved)) if (!ids.includes(k)) bad("パケット解析ラボの記録に、未知の項目があります。");
     for (const k of ids) if (typeof (v.solved as Obj)[k] !== "boolean") bad("パケット解析ラボの記録が不正です。");
+  },
+  secverify_watched_videos_v1: (v) => {
+    if (!isObj(v) || !isObj(v.watched)) return bad("視聴済み動画の記録の形式が正しくありません。");
+    const ids = LESSON_VIDEO_IDS;
+    for (const k of Object.keys(v.watched)) if (!ids.includes(k)) bad("視聴済み動画の記録に、未知の項目があります。");
+    for (const k of Object.keys(v.watched)) if (!hasOwn(v.watched, k) || (v.watched as Obj)[k] !== true) bad("視聴済み動画の記録が不正です。");
   },
 };
 

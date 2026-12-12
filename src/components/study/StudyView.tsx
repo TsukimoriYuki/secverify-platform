@@ -1,5 +1,7 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
+import { getVideoForTarget } from "@/data/lessonVideos";
 import React, { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, X } from "lucide-react";
 import { StudyCode, StudyModule, StudyQuestion } from "@/data/studyData";
@@ -195,6 +197,11 @@ export function StudyView({ def, progress, onBackToMap, onSubmit, next, relatedA
           ))}
         </ul>
       </header>
+
+      {(() => {
+        const video = getVideoForTarget(def.id);
+        return video ? <LessonVideoPlayer videoId={video.id} variant="collapsible" /> : null;
+      })()}
 
       <ScaffoldingPilot id={def.id} part="hook" />
 

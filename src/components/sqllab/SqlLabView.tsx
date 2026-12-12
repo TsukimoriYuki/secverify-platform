@@ -1,5 +1,6 @@
 "use client";
 
+import { LessonVideoPlayer } from "@/components/video/LessonVideoPlayer";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Database, RotateCcw, ShieldAlert } from "lucide-react";
@@ -160,6 +161,7 @@ export function SqlLabView() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6">
+        <LessonVideoPlayer videoId="01_sqli" variant="collapsible" />
         <p className="text-sm leading-relaxed text-[#475569]">
           ブラウザの中で動く<strong>本物の SQLite</strong>（sql.js / WebAssembly）に、生の SQL を送り込んで、攻撃・偵察・防御を検証します。DB はこのタブの中だけにあり、何も外へは送られません。壊しても 🔄 で新品に戻せます。
         </p>
